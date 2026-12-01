@@ -280,7 +280,13 @@ struct LibraryService::Impl
         h.relative = relative;
         h.embedded = embeddedFields(tags);
         h.stamp = after;
-        if (audio && audio->sampleRate > 0 && audio->lengthInSamples > 0 && audio->numChannels > 0)
+        const int64_t present =
+            audio && audio->lengthInSamples > 0 ? availablePcmFrames(file, audio->lengthInSamples) : 0;
+        if (audio && present < audio->lengthInSamples)
+            h.error = "Incomplete audio: the header declares " + juce::String(audio->lengthInSamples) +
+                      " frames but the file holds " + juce::String(present) +
+                      ". Repair or re-export it, then Rescan.";
+        else if (audio && audio->sampleRate > 0 && audio->lengthInSamples > 0 && audio->numChannels > 0)
         {
             h.seconds = (double)audio->lengthInSamples / audio->sampleRate;
             h.rate = audio->sampleRate;

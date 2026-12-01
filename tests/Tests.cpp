@@ -611,6 +611,23 @@ int main(int argc, char **argv)
         root.getChildFile("broken.wav").replaceWithText("not an audio file");
         root.getChildFile("readme.txt").replaceWithText("ignored");
         fixture(root.getChildFile(".cache/ignored.wav"));
+        // AppleDouble sidecars from FAT/exFAT/SMB volumes are never indexed, even with an audio extension.
+        root.getChildFile("A/._soft mechanical click.wav").replaceWithText("AppleDouble resource fork");
+        require(!sp::supportedExtension(root.getChildFile("A/._soft mechanical click.wav")) &&
+                    sp::supportedExtension(root.getChildFile("A/soft mechanical click.wav")),
+                "AppleDouble sidecars are not audio sources");
+        // A WAV whose data chunk claims more frames than the file holds is flagged, not shown as Ready.
+        {
+            auto truncated = root.getChildFile("truncated tail.wav");
+            fixture(truncated, 2, 48000, 1.0);
+            juce::MemoryBlock head;
+            require(truncated.loadFileAsData(head) && head.getSize() > 4096, "Read truncation fixture");
+            head.setSize(4044);
+            require(truncated.replaceWithData(head.getData(), head.getSize()), "Truncate fixture");
+            require(sp::availablePcmFrames(truncated, 48000) < 48000 &&
+                        sp::availablePcmFrames(root.getChildFile("B/soft mechanical click.wav"), 22050) == 22050,
+                    "Mapped PCM extent detects a truncated data chunk and accepts a complete one");
+        }
         // Stage contract: a committed name is searchable before any header job.
         juce::String firstId, secondId;
         {
@@ -635,9 +652,13 @@ int main(int argc, char **argv)
                 [&]
                 {
                     auto s = service.snapshot();
-                    return s.results.size() == 6 && s.roots[0].ready == 5 && s.roots[0].failed == 1;
+                    return s.results.size() == 7 && s.roots[0].ready == 5 && s.roots[0].failed == 2;
                 },
-                "Initial recursive import; WAV AIFF FLAC");
+                "Initial recursive import; WAV AIFF FLAC; truncated WAV fails; AppleDouble skipped");
+            for (auto &a : service.snapshot().results)
+                if (a.relative == "truncated tail.wav")
+                    require(a.state == "failed" && a.error.startsWith("Incomplete audio"),
+                            "Truncated WAV reports an actionable incomplete-audio error");
             auto request = service.search("soft mechanical");
             until(
                 [&]
@@ -748,7 +769,7 @@ int main(int argc, char **argv)
             waitpid(child, &code, 0);
             require(WIFEXITED(code) && WEXITSTATUS(code) == 0, "Crash fixture exit");
             sp::Catalog db(dbFile, true);
-            require(db.search("uncommitted").empty() && db.count() == 7,
+            require(db.search("uncommitted").empty() && db.count() == 8,
                     "Transaction rollback after abrupt writer exit");
             auto start = juce::Time::getMillisecondCounterHiRes();
             for (int i = 0; i < 200; ++i)

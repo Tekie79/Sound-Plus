@@ -130,6 +130,9 @@ struct QueryCancelled : std::exception
 };
 bool fileStamp(const juce::File &, FileStamp &);
 bool supportedExtension(const juce::File &);
+// Frames physically present in an uncompressed (memory-mappable) PCM file. Returns `declared` when the
+// format is compressed or cannot be mapped; those codecs report their own decode errors.
+int64_t availablePcmFrames(const juce::File &, int64_t declared);
 
 // Each connection belongs to exactly one worker. UI and audio never call SQLite.
 class Catalog

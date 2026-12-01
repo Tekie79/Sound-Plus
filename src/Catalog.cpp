@@ -1,6 +1,7 @@
 #include "MetadataFields.h"
 #include "AcousticMetadata.h"
 #include <juce_cryptography/juce_cryptography.h>
+#include <juce_audio_formats/juce_audio_formats.h>
 #include "Catalog.h"
 #include "RegionRanking.h"
 #include "MacSources.h"
@@ -129,7 +130,24 @@ bool fileStamp(const juce::File &f, FileStamp &out)
 }
 bool supportedExtension(const juce::File &f)
 {
+    // "._name.wav" is an AppleDouble resource-fork sidecar that macOS writes beside every file on
+    // FAT/exFAT/SMB volumes. It is never audio; indexing it doubled the failed count on external drives.
+    if (f.getFileName().startsWith("._"))
+        return false;
     return f.hasFileExtension("wav;bwf;aif;aiff;flac;ogg;mp3;m4a;mp4;caf;w64");
+}
+int64_t availablePcmFrames(const juce::File &f, int64_t declared)
+{
+    // JUCE trusts the WAV/AIFF data-chunk size and zero-fills reads past EOF, so a truncated copy
+    // otherwise reports its full declared length. Memory maps are clipped to the real file size.
+    std::unique_ptr<juce::MemoryMappedAudioFormatReader> mapped;
+    if (f.hasFileExtension("wav;bwf"))
+        mapped.reset(juce::WavAudioFormat().createMemoryMappedReader(f));
+    else if (f.hasFileExtension("aif;aiff"))
+        mapped.reset(juce::AiffAudioFormat().createMemoryMappedReader(f));
+    if (!mapped || mapped->lengthInSamples != declared || !mapped->mapEntireFile())
+        return declared;
+    return std::min<int64_t>(declared, mapped->getMappedSection().getEnd());
 }
 Catalog::Catalog(const juce::File &file, bool readOnly, std::function<void()> beforeMigrationCommit)
     : columns(currentColumns)

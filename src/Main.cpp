@@ -3,6 +3,10 @@
 #include "Benchmark.h"
 #include "Performance.h"
 #include "Workstation.h"
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#include <cerrno>
 #ifdef SOUNDPLUS_CANDIDATE_SHA
 // Embedded in the linked Mach-O so the evidence tool can identify a stale executable.
 [[gnu::used]] static const char candidateSource[] = "SOUNDPLUS-CANDIDATE:" SOUNDPLUS_CANDIDATE_SHA;
@@ -41,7 +45,18 @@ class SoundPlusApplication final : public juce::JUCEApplication
             dir = juce::File(args[at + 1]);
         instanceLock = std::make_unique<juce::InterProcessLock>(
             "SoundPlus-" + juce::String(dir.getFullPathName().hashCode64()));
-        if (!instanceLock->enter(0))
+        // The name-hash lock above differs for path aliases (/tmp vs /private/tmp, letter case, "..").
+        // A flock on a file inside the catalog folder is resolved by the kernel per inode, so every
+        // spelling of one folder contends for the same lock. Volumes without flock keep the name lock.
+        bool catalogLocked = false;
+        if (dir.createDirectory())
+        {
+            catalogLockFd = ::open(dir.getChildFile("library.lock").getFullPathName().toRawUTF8(),
+                                   O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+            if (catalogLockFd >= 0 && ::flock(catalogLockFd, LOCK_EX | LOCK_NB) != 0)
+                catalogLocked = errno == EWOULDBLOCK;
+        }
+        if (catalogLocked || !instanceLock->enter(0))
         {
             juce::AlertWindow::showMessageBoxAsync(
                 juce::MessageBoxIconType::WarningIcon, "SoundPlus is already open",
@@ -87,6 +102,9 @@ class SoundPlusApplication final : public juce::JUCEApplication
         if (instanceLock)
             instanceLock->exit();
         instanceLock.reset();
+        if (catalogLockFd >= 0)
+            ::close(catalogLockFd); // Releases the flock.
+        catalogLockFd = -1;
     }
     void systemRequestedQuit() override
     {
@@ -134,5 +152,6 @@ class SoundPlusApplication final : public juce::JUCEApplication
     std::unique_ptr<Window> window;
     std::unique_ptr<sp::Benchmark> benchmark;
     std::unique_ptr<juce::InterProcessLock> instanceLock;
+    int catalogLockFd = -1;
 };
 START_JUCE_APPLICATION(SoundPlusApplication)
