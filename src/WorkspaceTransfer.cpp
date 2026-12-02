@@ -372,7 +372,8 @@ juce::var callResolveTransfer(const juce::File &script, juce::var request,
     juce::TemporaryFile input(juce::String(".json")), output(juce::String(".json"));
     if (!input.getFile().replaceWithText(juce::JSON::toString(request, true)))
         throw std::runtime_error("Cannot stage the local Resolve request");
-    const auto mutation = request["operation"].toString() == "place" || request["operation"].toString() == "markers";
+    const auto operation = request["operation"].toString();
+    const auto mutation = operation == "place" || operation == "markers" || operation == "replace";
     juce::ChildProcess bridge;
     juce::StringArray args{python.getFullPathName(), script.getFullPathName(), input.getFile().getFullPathName(),
                            output.getFile().getFullPathName()};

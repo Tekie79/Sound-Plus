@@ -22,6 +22,9 @@ struct TransferRequest
     juce::String copyBookmark;
     bool saveCopy = false;
     int resolveTrack = 0; // Zero uses Resolve's active Fairlight audio track.
+    // M10.4 versioned replace: the Resolve timeline item to repoint at this new version, and the
+    // receipt it supersedes. Empty = an ordinary placement.
+    juce::String replaceItem, replacesReceipt;
 };
 struct TransferArtifact
 {

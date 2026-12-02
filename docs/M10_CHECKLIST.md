@@ -1,0 +1,71 @@
+# M10 — Resolve two-way link and timeline interchange
+
+Plan: [POST_PRODUCTION_ROADMAP.md § M10](POST_PRODUCTION_ROADMAP.md#m10--resolve-two-way-link-and-timeline-interchange). Baseline `f0a55a7`. Spike evidence: [verification/m10/resolve-api.json](verification/m10/resolve-api.json).
+
+```text
+		✓  Spike     Live 21.1.2 read-only probe recorded; DF timecode round-trip exact
+		✓  Bridge    Persistent serve mode (Python) + ResolveSession (C++), tested
+		✓  Spots     Link/anchor, marker→spot merge, follow/send playhead, ruler lane
+		✓  Files     FCPXML 1.10 + OTIO writers, OTIO reader, import/export ops
+		✓  Replace   Versioned replace through the transfer pipeline, read-back verified
+		✓  Verify    Targeted suites pass; receiver (mutating) session still open
+```
+
+## Implemented
+
+- **M10.1 Bridge v2.**
+  - **Bridge script:** `resources/resolve/transfer.py --serve` reads one JSON request per line and answers with the same `id`. The one-shot mode is unchanged.
+  - **New operations:** `capabilities`, `timeline.read`, `playhead.get`, `playhead.set`, `timeline.export` (OTIO), `timeline.import` (FCPXML/OTIO as a **new** timeline; the name must not already exist; clip count verified) and `replace`.
+  - **C++ session:** `src/ResolveSession.{h,cpp}` spawns ResolvePython with pipes.
+    - Requests carry ids; concurrent callers are matched to their own replies.
+    - A timeout restarts the bridge, so a late reply is never misattributed.
+    - Restarts after the bridge exits; stops after 60 s idle.
+    - Writes use `F_SETNOSIGPIPE`, so a dead bridge never raises a process-wide SIGPIPE.
+    - Cancelled replies are dropped.
+- **M10.2 Spots.**
+  - **Model:** `ResolveLink` and `DesignSpot` in the design JSON, written only when used, so existing documents are byte-identical. Up to 2 048 spots.
+  - **Mapping:** exact 128-bit rational conversion in `src/ResolveSpots.{h,cpp}`. A frame maps to its first sample, so frame → sample → frame round-trips exactly at 23.976, 24, 25, 29.97 and 59.94 fps, at 44.1, 48 and 96 kHz.
+  - **Merge rules:**
+    - Custom data is the identity: `soundplus:<spotId>` maps back to the same spot; markers without custom data match by original frame and name.
+    - A marker changed in Resolve updates its spot and flags it.
+    - A marker deleted in Resolve flags its spot and keeps it.
+    - Markers before the anchor are skipped and reported.
+  - **Follow playhead:** polls at 10 Hz only while SoundPlus is stopped; never from the audio thread.
+  - **Send playhead:** drop-frame-aware timecode, verified by read-back.
+  - **Display and navigation:** spots are drawn as diamonds in Resolve's marker colours. Hollow means removed in Resolve; a dot means changed in Resolve. Previous/next marker navigation includes spots.
+- **M10.3 Timeline files.** `src/TimelineInterchange.{h,cpp}`:
+  - **FCPXML 1.10:** exact rational times, a gap whose local time starts at `tcStart`, audio lanes as negative lanes, markers, XML-escaped names.
+  - **OTIO:** `Timeline.1`; gaps on the timeline clock, source ranges in samples.
+  - **OTIO reader:** returns occupied audio ranges.
+  - **Validation:** missing files and same-track overlaps are refused.
+  - **Design export:** only plain source placements are exported (rate 1, forward, no inserts, pools or split history). Everything else is listed as "needs rendering".
+- **M10.4 Versioned replace.**
+  - `TransferRequest.replaceItem` makes the existing render → verify → receipt pipeline call `replace`.
+  - The bridge repoints the item's media (`MediaPoolItem.ReplaceClip`) and requires the item's start, end and track to be unchanged, and the new path to be the one Resolve references, all by read-back. The previous version's file is kept.
+  - Receipts chain through the `replaces` field.
+- **UI (command palette, ⌘K):**
+  - Resolve: Link design to timeline start
+  - Resolve: Link design at Resolve playhead
+  - Resolve: Import markers as spots
+  - Resolve: Follow playhead / Stop following
+  - Resolve: Send playhead
+  - Resolve: Export timeline (FCPXML)… / (OTIO)…
+  - Resolve: Replace last placement with new version
+- **Fixed along the way:** `DesignSession::seek` and `dragSeek` called `std::clamp(x, 0, -1)` on an empty design, which is undefined behaviour.
+
+## Evidence
+
+| Category | Result |
+|---|---|
+| Targeted suites (build app `5c7fea65…`, tests `52ec21f1…`) | `resolve_link`, `resolve_transfer_script`, `designer_view_commands`, `designer_transport`, `designer_canvas`, `designer_session`: 6/6 pass (21 s). `--workspace-transfer` (not in CTest) run directly: pass. **Full unfiltered gate not run, by owner's choice.** |
+| Automated (C++) | `resolve_link`: 1 562 checks (mapping, merge, JSON, FCPXML/OTIO, session protocol against a fake bridge: ids, concurrency, timeout restart, exit restart, idle stop, missing Resolve) |
+| Automated (Python) | `resolve_transfer_script`: 13 tests, including DF timecode round-trip, `timeline.read`, playhead set and verification, refused-move detection, replace position guard, import name collision, serve id echo |
+| Live, read-only (Resolve Studio 21.1.2.10) | Capability probe recorded. `timeline.read` and `playhead.get` through the C++ session: median 1.4 ms, p95 3.3 ms |
+| Native UI (isolated data, AX) | ⌘K "Link design to timeline start" shows `Linked to "M00 receiver" at 01:00:00:00`; the link is saved in the design. "Follow playhead" starts; on an empty design the playhead stays at 0 (clamped to the design length). Quitting leaves no bridge process |
+| **Not yet run (needs a throwaway Resolve project)** | Mutating receiver steps: add markers, then import as spots; send playhead; import FCPXML and OTIO as a new timeline, then save, quit and reopen with clips online at the expected frames; versioned replace, then save, quit and reopen. Free-Resolve file import is also untested |
+
+## Open
+
+- [ ] Receiver session in a throwaway Resolve project (the steps above), at 23.976, 25 and 29.97 DF.
+- [ ] Confirm Resolve accepts FCPXML audio durations in sample units. If it doesn't, snap durations to frames.
+- [ ] Optional "adopt markers": stamp `soundplus:` custom data onto editor markers, so moves keep identity even without custom data. This mutates Resolve, so it would be opt-in.

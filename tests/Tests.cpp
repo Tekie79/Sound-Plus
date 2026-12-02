@@ -114,6 +114,8 @@ void runPluginTakeTests(const juce::File &, const juce::File &, const juce::File
 void runOrderedCorrectionTests(const juce::File &, const juce::File &);
 void runMixerGraphTests(const juce::File &);
 void runPostAuditTests(const juce::File &);
+void runResolveLinkTests(const juce::File &, const juce::File &);
+void runResolveLiveReadOnly(const juce::File &);
 void runAudioTransformTest(const juce::File &);
 void runRefinementTests(const juce::File &);
 void runMixerStemTests(const juce::File &);
@@ -159,6 +161,16 @@ int main(int argc, char **argv)
         if (argc >= 3 && juce::String(argv[1]) == "--mixer-stems")
         {
             runMixerStemTests(juce::File(argv[2]));
+            return 0;
+        }
+        if (argc >= 3 && juce::String(argv[1]) == "--resolve-live-readonly")
+        {
+            runResolveLiveReadOnly(juce::File(argv[2]));
+            return 0;
+        }
+        if (argc >= 4 && juce::String(argv[1]) == "--resolve-link")
+        {
+            runResolveLinkTests(juce::File(argv[2]), juce::File(argv[3]));
             return 0;
         }
         if (argc >= 3 && juce::String(argv[1]) == "--post-audit")

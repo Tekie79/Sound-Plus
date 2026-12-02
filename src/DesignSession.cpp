@@ -383,12 +383,18 @@ int DesignSession::importCueMarkers(const std::vector<CuePoint> &cues)
 void DesignSession::navigateMarker(int direction)
 {
     int64_t target = direction < 0 ? 0 : std::max<int64_t>(0, designPreviewEnd(document) - 1);
+    std::vector<int64_t> frames;
     for (auto &marker : document.markers)
+        frames.push_back(marker.frame);
+    for (auto &spot : document.spots) // M10: Resolve spots navigate like markers.
+        if (!spot.removedInResolve)
+            frames.push_back(spot.frame);
+    for (auto frame : frames)
     {
-        if (direction < 0 && marker.frame < document.playhead)
-            target = std::max(target, marker.frame);
-        if (direction > 0 && marker.frame > document.playhead)
-            target = std::min(target, marker.frame);
+        if (direction < 0 && frame < document.playhead)
+            target = std::max(target, frame);
+        if (direction > 0 && frame > document.playhead)
+            target = std::min(target, frame);
     }
     seek(target);
 }
@@ -1946,8 +1952,9 @@ void DesignSession::seek(int64_t frame)
     }
     endAutomationWrite();
     endSquareTouch();
-    document.playhead =
-        std::clamp<int64_t>(frame, 0, mixDuration(document.activeMix(), document.sampleRate) - 1);
+    // An empty design has no last frame; clamp(x, 0, -1) would be undefined behaviour.
+    document.playhead = std::clamp<int64_t>(
+        frame, 0, std::max<int64_t>(0, mixDuration(document.activeMix(), document.sampleRate) - 1));
     if (active)
         schedulePreview("seek");
     notify();
@@ -1967,7 +1974,7 @@ void DesignSession::dragSeek(int64_t frame)
     if (!seekGesture)
         return;
     document.playhead =
-        std::clamp<int64_t>(frame, 0, mixDuration(document.activeMix(), document.sampleRate) - 1);
+        std::clamp<int64_t>(frame, 0, std::max<int64_t>(0, mixDuration(document.activeMix(), document.sampleRate) - 1));
     if ((seekWasPlaying || audibleSeek) && services.now() - lastAudioUpdate >= 30)
     {
         lastAudioUpdate = services.now();

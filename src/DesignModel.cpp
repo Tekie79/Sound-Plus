@@ -865,6 +865,43 @@ juce::var designToJson(const DesignDocument &d)
         }
         put(o, "markers", markers);
     }
+    // M10 additions are written only when present so existing documents serialize unchanged.
+    if (d.resolveLink)
+    {
+        const auto &l = *d.resolveLink;
+        auto v = object();
+        put(v, "version", 1);
+        for (auto [key, value] : {std::pair{"project", l.project}, {"timeline", l.timeline},
+                                  {"projectName", l.projectName}, {"timelineName", l.timelineName},
+                                  {"startTimecode", l.startTimecode}})
+            put(v, key, value);
+        put(v, "rateNum", (juce::int64)l.rateNum);
+        put(v, "rateDen", (juce::int64)l.rateDen);
+        put(v, "dropFrame", l.dropFrame);
+        put(v, "startFrame", (juce::int64)l.startFrame);
+        put(v, "anchorFrame", (juce::int64)l.anchorFrame);
+        put(o, "resolveLink", v);
+    }
+    if (!d.spots.empty())
+    {
+        juce::Array<juce::var> spots;
+        for (auto &spot : d.spots)
+        {
+            auto v = object();
+            for (auto [key, value] : {std::pair{"id", spot.id}, {"name", spot.name}, {"note", spot.note},
+                                      {"color", spot.color}, {"origin", spot.origin}, {"resolveKey", spot.resolveKey}})
+                put(v, key, value);
+            put(v, "frame", (juce::int64)spot.frame);
+            put(v, "resolveFrame", (juce::int64)spot.resolveFrame);
+            put(v, "durationFrames", (juce::int64)spot.durationFrames);
+            if (spot.changedInResolve)
+                put(v, "changedInResolve", true);
+            if (spot.removedInResolve)
+                put(v, "removedInResolve", true);
+            spots.add(v);
+        }
+        put(o, "spots", spots);
+    }
     if (!d.takes.empty())
     {
         juce::Array<juce::var> takes;
@@ -992,6 +1029,48 @@ DesignDocument designFromJson(const juce::var &o)
             throw std::runtime_error("Too many timeline markers");
         for (auto &m : *markers)
             d.markers.push_back({m["id"].toString(), m["name"].toString(), integer(m, "frame")});
+    }
+    if (auto v = o["resolveLink"]; v.isObject())
+    {
+        if ((int)v["version"] != 1)
+            throw std::runtime_error("Unsupported Resolve link");
+        ResolveLink l;
+        l.project = v["project"].toString();
+        l.timeline = v["timeline"].toString();
+        l.projectName = v["projectName"].toString();
+        l.timelineName = v["timelineName"].toString();
+        l.startTimecode = v["startTimecode"].toString();
+        l.rateNum = integer(v, "rateNum");
+        l.rateDen = integer(v, "rateDen");
+        l.dropFrame = (bool)v["dropFrame"];
+        l.startFrame = integer(v, "startFrame");
+        l.anchorFrame = integer(v, "anchorFrame");
+        if (l.rateNum <= 0 || l.rateDen <= 0 || l.rateNum / l.rateDen > 120 || l.anchorFrame < 0)
+            throw std::runtime_error("Invalid Resolve link clock");
+        d.resolveLink = l;
+    }
+    if (auto *spots = o["spots"].getArray())
+    {
+        if ((size_t)spots->size() > maxDesignSpots)
+            throw std::runtime_error("Too many spots");
+        for (auto &v : *spots)
+        {
+            DesignSpot spot;
+            spot.id = v["id"].toString();
+            spot.name = v["name"].toString().substring(0, 256);
+            spot.note = v["note"].toString().substring(0, 2048);
+            spot.color = v["color"].toString().substring(0, 32);
+            spot.origin = v["origin"].toString();
+            spot.resolveKey = v["resolveKey"].toString();
+            spot.frame = integer(v, "frame");
+            spot.resolveFrame = integer(v, "resolveFrame");
+            spot.durationFrames = std::max<int64_t>(1, integer(v, "durationFrames"));
+            spot.changedInResolve = (bool)v["changedInResolve"];
+            spot.removedInResolve = (bool)v["removedInResolve"];
+            if (spot.id.isEmpty() || spot.frame < 0)
+                throw std::runtime_error("Invalid spot");
+            d.spots.push_back(std::move(spot));
+        }
     }
     if (auto *a = o["variations"].getArray())
     {

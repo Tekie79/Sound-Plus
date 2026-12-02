@@ -1,6 +1,7 @@
 """Focused tests for Fairlight active-track timing without an open Resolve project."""
 
 import hashlib
+import json
 import importlib.util
 import tempfile
 import unittest
@@ -115,6 +116,123 @@ class MarkerTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "colour"):
                 bridge.add_markers({"target": identity, "recordFrame": 90050, "color": "Ultraviolet",
                                     "markers": []}, {})
+
+
+class BridgeV2Tests(unittest.TestCase):
+    identity = {"project": "p", "timeline": "t"}
+
+    def timeline(self, rate="24", start_tc="01:00:00:00", start=86400, cursor="01:00:02:00"):
+        timeline = Mock()
+        values = {"timelineFrameRate": rate, "timelineDropFrameTimecode": "0"}
+        timeline.GetSetting.side_effect = values.__getitem__
+        timeline.GetStartTimecode.return_value = start_tc
+        timeline.GetStartFrame.return_value = start
+        timeline.GetEndFrame.return_value = start + 1000
+        state = {"cursor": cursor}
+        timeline.GetCurrentTimecode.side_effect = lambda: state["cursor"]
+
+        def set_tc(code):
+            state["cursor"] = code
+            return True
+
+        timeline.SetCurrentTimecode.side_effect = set_tc
+        timeline.GetName.return_value = "Reel"
+        return timeline
+
+    def test_drop_frame_timecode_round_trip(self):
+        for nominal, drop in ((30, True), (60, True), (24, False)):
+            for frame in range(0, nominal * 3600, 101):
+                self.assertEqual(bridge.timecode_frame(bridge.frame_timecode(frame, nominal, drop), nominal, drop), frame)
+
+    def test_read_timeline_reports_clock_and_markers(self):
+        timeline = self.timeline()
+        timeline.GetMarkers.return_value = {48: {"name": "Door", "color": "Red", "duration": 1, "customData": "x"}}
+        project = Mock()
+        project.GetName.return_value = "Show"
+        response = {}
+        with patch.object(bridge, "connect", return_value=(None, project, timeline, self.identity)):
+            bridge.read_timeline({}, response)
+        self.assertEqual(response["timing"]["playheadFrame"], 86448)
+        self.assertEqual((response["timing"]["rateNum"], response["timing"]["rateDen"]), (24, 1))
+        self.assertEqual(response["markers"][0], {"frame": 48, "name": "Door", "note": "", "color": "Red",
+                                                  "duration": 1, "customData": "x"})
+
+    def test_set_playhead_moves_and_verifies(self):
+        timeline = self.timeline()
+        response = {}
+        with patch.object(bridge, "same_target", return_value=(None, None, timeline, self.identity)):
+            bridge.set_playhead({"target": self.identity, "frame": 86400 + 24 * 75 + 5}, response)
+        self.assertTrue(response["ok"])
+        self.assertEqual(response["timecode"], "01:01:15:05")
+
+    def test_set_playhead_detects_refusal(self):
+        timeline = self.timeline()
+        timeline.SetCurrentTimecode.side_effect = lambda code: True  # Claims success, never moves.
+        with patch.object(bridge, "same_target", return_value=(None, None, timeline, self.identity)):
+            with self.assertRaisesRegex(RuntimeError, "did not move"):
+                bridge.set_playhead({"target": self.identity, "frame": 90000}, {})
+
+    def test_replace_keeps_position_or_fails(self):
+        with tempfile.TemporaryDirectory() as folder:
+            new = Path(folder) / "v002.wav"
+            new.write_bytes(b"new version")
+            digest = hashlib.sha256(new.read_bytes()).hexdigest()
+            media = Mock()
+            paths = {"File Path": "/old/v001.wav"}
+            media.GetClipProperty.side_effect = lambda: dict(paths)
+
+            def replace(path):
+                paths["File Path"] = path
+                return True
+
+            media.ReplaceClip.side_effect = replace
+            item = Mock()
+            item.GetUniqueId.return_value = "item-1"
+            item.GetStart.return_value = 86500
+            item.GetEnd.return_value = 86600
+            item.GetMediaPoolItem.return_value = media
+            timeline = Mock()
+            timeline.GetTrackCount.return_value = 1
+            timeline.GetItemListInTrack.return_value = [item]
+            response = {}
+            with patch.object(bridge, "same_target", return_value=(None, None, timeline, self.identity)):
+                bridge.replace_item({"target": self.identity, "item": "item-1", "path": str(new), "sha256": digest},
+                                    response)
+            self.assertTrue(response["ok"])
+            self.assertEqual(response["previousPath"], "/old/v001.wav")
+            item.GetEnd.return_value = 86580  # Resolve shortened the item: must not be reported as success.
+            paths["File Path"] = "/old/v001.wav"
+            with patch.object(bridge, "same_target", return_value=(None, None, timeline, self.identity)):
+                with self.assertRaisesRegex(RuntimeError, "position, length or track"):
+                    item.GetEnd.side_effect = [86600, 86580]
+                    bridge.replace_item({"target": self.identity, "item": "item-1", "path": str(new),
+                                         "sha256": digest}, {})
+
+    def test_import_refuses_name_collision(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "spots.fcpxml"
+            path.write_text("<fcpxml/>")
+            project = Mock()
+            existing = Mock()
+            existing.GetName.return_value = "Spots"
+            project.GetTimelineCount.return_value = 1
+            project.GetTimelineByIndex.return_value = existing
+            request = {"target": self.identity, "path": str(path), "timelineName": "Spots", "clips": 1,
+                       "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+            with patch.object(bridge, "same_target", return_value=(None, project, Mock(), self.identity)):
+                with self.assertRaisesRegex(RuntimeError, "already exists"):
+                    bridge.import_timeline(request, {})
+            project.GetMediaPool.return_value.ImportTimelineFromFile.assert_not_called()
+
+    def test_serve_answers_each_line_with_its_id(self):
+        import io
+        lines = io.StringIO('{"id": 7, "operation": "ping"}\n{"id": 8, "operation": "nope"}\n')
+        out = io.StringIO()
+        with patch.object(bridge.sys, "stdin", lines), patch.object(bridge.sys, "stdout", out):
+            bridge.serve()
+        replies = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual(replies[0], {"ok": True, "id": 7, "pong": True})
+        self.assertEqual((replies[1]["id"], replies[1]["ok"]), (8, False))
 
 
 if __name__ == "__main__":

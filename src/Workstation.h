@@ -10,12 +10,14 @@
 #include "TrackModel.h"
 #include "SfxPanel.h"
 #include "CacheQuota.h"
+#include "ResolveLinkController.h"
 class Workstation final : public juce::Component,public juce::DragAndDropContainer,private juce::Timer,
                           private juce::DarkModeSettingListener
 {
   public:
     juce::File catalogFile;
     juce::PropertiesFile preferences;
+    std::unique_ptr<sp::ResolveLinkController> resolveLink; // Created after the designer session.
     sp::LibraryView library;
     sp::DesignerView designer;
     Workstation(const juce::File &db,bool enableAI,const juce::File &modelDirectory,bool benchmark)
@@ -47,6 +49,7 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         setupShell();
         restoreAppearance();
         trimWaveformCache();
+        resolveLink = std::make_unique<sp::ResolveLinkController>(designer.session);
         juce::Desktop::getInstance().addDarkModeSettingListener(this);
         library.onShowDesigner=[this]{showDesigner(true);};library.onBeforeAudition=[this]{designer.session.stop();};
         library.onAddToDesigner=[this](const sp::Asset &a,int64_t first,int64_t last,bool external,int pair){designer.addSource(a,first,last,external,pair);showDesigner(true);};
@@ -63,6 +66,7 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
     ~Workstation() override
     {
         juce::Desktop::getInstance().removeDarkModeSettingListener(this);
+        resolveLink.reset(); // Stops follow polling and the bridge before the session goes away.
         stopTimer();
         if (prepareToken) prepareToken->store(true);
         transformWindow.reset();
@@ -435,7 +439,8 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         return !mix.layers.empty() || sp::hasMidi(mix);
     }
     void beginTransfer(Workspace from, sp::TransferScope scope, sp::TransferAction action, bool copy,
-                       int64_t first, int64_t last, int track)
+                       int64_t first, int64_t last, int track, juce::String replaceItem = {},
+                       juce::String replacesReceipt = {})
     {
         if (!transfers.reserve((int)from, transferKey(from, scope, copy, first, last)))
             return;
@@ -450,6 +455,8 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         r.saveCopy = copy;
         r.copyBookmark = preferences.getValue("transfer.copyBookmark");
         r.resolveTrack = track;
+        r.replaceItem = replaceItem;
+        r.replacesReceipt = replacesReceipt;
         r.first = first;
         r.last = last;
         r.catalog = transferCatalog;
@@ -726,10 +733,103 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         commands.push_back({"Settings", [safe] { if (safe) safe->showSettings(); }});
         commands.push_back({juce::String::fromUTF8("Restore catalog backup…"), [safe] { if (safe) safe->chooseCatalogBackup(); }});
         commands.push_back({juce::String::fromUTF8("Import CUE markers…"), [safe] { if (safe) safe->importCue(); }});
+        // M10 Resolve link commands.
+        auto report = [safe](const juce::String &message, bool)
+        {
+            if (safe)
+            {
+                safe->designer.session.message = message;
+                safe->designer.repaint();
+            }
+        };
+        commands.push_back({"Resolve: Link design to timeline start", [safe, report]
+            { if (safe) { safe->chooseWorkspace(Workspace::edit); safe->resolveLink->link(false, report); } }});
+        commands.push_back({"Resolve: Link design at Resolve playhead", [safe, report]
+            { if (safe) { safe->chooseWorkspace(Workspace::edit); safe->resolveLink->link(true, report); } }});
+        commands.push_back({"Resolve: Import markers as spots", [safe, report]
+            { if (safe) safe->resolveLink->importMarkers(report); }});
+        commands.push_back({resolveLink->following() ? "Resolve: Stop following playhead" : "Resolve: Follow playhead",
+            [safe, report]
+            {
+                if (!safe)
+                    return;
+                const bool on = !safe->resolveLink->following();
+                safe->resolveLink->setFollow(on);
+                report(on ? "Following the Resolve playhead while stopped" : "Stopped following Resolve", true);
+            }});
+        commands.push_back({"Resolve: Send playhead to Resolve", [safe, report]
+            { if (safe) safe->resolveLink->sendPlayhead(report); }});
+        for (bool otio : {false, true})
+            commands.push_back({otio ? juce::String::fromUTF8("Resolve: Export timeline (OTIO)…")
+                                     : juce::String::fromUTF8("Resolve: Export timeline (FCPXML)…"),
+                [safe, report, otio] { if (safe) safe->exportResolveTimeline(otio, report); }});
+        commands.push_back({"Resolve: Replace last placement with new version", [safe]
+            { if (safe) safe->replaceLastPlacement(); }});
         auto panel = std::make_unique<sp::ui::WorkspaceCommands>(std::move(commands), getCurrentlyFocusedComponent());
         auto *focus = panel.get();
         juce::CallOutBox::launchAsynchronously(std::move(panel), shell.getLocalArea(&shell.search, shell.search.getLocalBounds()), this);
         focus->focusSearch();
+    }
+    std::unique_ptr<juce::FileChooser> timelineChooser;
+    void exportResolveTimeline(bool otio, sp::ResolveLinkController::Done report)
+    {
+        const auto extension = otio ? juce::String(".otio") : juce::String(".fcpxml");
+        timelineChooser = std::make_unique<juce::FileChooser>(
+            "Export a timeline file for Resolve",
+            designer.session.outputFolder().getChildFile(
+                juce::File::createLegalFileName(designer.session.document.name) + extension),
+            "*" + extension);
+        juce::Component::SafePointer<Workstation> safe(this);
+        timelineChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
+                                         juce::FileBrowserComponent::warnAboutOverwriting,
+            [safe, otio, report, extension](const juce::FileChooser &c)
+            {
+                if (safe && c.getResult() != juce::File())
+                    safe->resolveLink->exportTimeline(c.getResult().withFileExtension(extension), otio, report);
+            });
+    }
+    // M10.4: re-render the last placed design scope and repoint its Resolve item at the new version.
+    void replaceLastPlacement()
+    {
+        const auto &d = designer.session.document;
+        juce::var latest;
+        juce::File latestFile;
+        for (auto &f : transfers.receiptDirectory().findChildFiles(juce::File::findFiles, false, "*.json"))
+        {
+            auto v = juce::JSON::parse(f);
+            const auto status = v["status"].toString();
+            if (v["document"].toString() != d.id || (status != "Placed" && status != "Replaced") ||
+                v["receiver"]["item"].toString().isEmpty())
+                continue;
+            if (!latest.isObject() || v["date"].toString() > latest["date"].toString())
+            {
+                latest = v;
+                latestFile = f;
+            }
+        }
+        if (!latest.isObject())
+        {
+            designer.session.message = "No verified Resolve placement of this design to replace";
+            designer.repaint();
+            return;
+        }
+        std::optional<sp::TransferScope> scope;
+        for (int i = (int)sp::TransferScope::original; i <= (int)sp::TransferScope::take; ++i)
+            if (sp::transferScopeName((sp::TransferScope)i) == latest["scope"].toString())
+                scope = (sp::TransferScope)i;
+        if (!scope || *scope == sp::TransferScope::original || *scope == sp::TransferScope::sourceRange)
+        {
+            designer.session.message = "The last placement was not a design output";
+            designer.repaint();
+            return;
+        }
+        const auto from = *scope == sp::TransferScope::pad || *scope == sp::TransferScope::padRange ||
+                                  *scope == sp::TransferScope::allPads || *scope == sp::TransferScope::take
+                              ? Workspace::perform
+                              : Workspace::edit;
+        const auto [first, last] = transferInterval();
+        beginTransfer(from, *scope, sp::TransferAction::resolve, false, first, last, 0,
+                      latest["receiver"]["item"].toString(), latest["id"].toString());
     }
     std::unique_ptr<juce::FileChooser> cueChooser;
     void importCue()

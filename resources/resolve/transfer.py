@@ -296,6 +296,213 @@ def place(request, response):
                      playhead, rate, drop)
 
 
+def capabilities(response):
+    """Read-only spike: which scripting calls this Resolve exposes and what they return. No mutation."""
+    resolve, project, timeline, identity = connect()
+    response.update(identity)
+    report = {}
+
+    def attempt(name, call):
+        try:
+            value = call()
+            report[name] = {"ok": value is not None, "type": type(value).__name__,
+                            "sample": value if isinstance(value, (str, int, float, bool)) else
+                            (len(value) if isinstance(value, (list, dict)) else None)}
+        except Exception as error:  # Missing methods raise or return None depending on the build.
+            report[name] = {"ok": False, "error": str(error)[:200]}
+
+    pool = project.GetMediaPool()
+    attempt("Timeline.GetMarkers", timeline.GetMarkers)
+    attempt("Timeline.GetCurrentTimecode", timeline.GetCurrentTimecode)
+    attempt("Timeline.GetStartFrame", timeline.GetStartFrame)
+    attempt("Timeline.GetEndFrame", timeline.GetEndFrame)
+    attempt("Timeline.GetStartTimecode", timeline.GetStartTimecode)
+    attempt("Timeline.GetName", timeline.GetName)
+    attempt("Timeline.GetSetting(timelineFrameRate)", lambda: timeline.GetSetting("timelineFrameRate"))
+    attempt("Timeline.GetSetting(timelineSampleRate)", lambda: timeline.GetSetting("timelineSampleRate"))
+    attempt("Timeline.GetTrackCount(audio)", lambda: timeline.GetTrackCount("audio"))
+    attempt("Timeline.GetTrackCount(subtitle)", lambda: timeline.GetTrackCount("subtitle"))
+    attempt("Timeline.GetItemListInTrack(subtitle,1)", lambda: timeline.GetItemListInTrack("subtitle", 1))
+    attempt("Timeline.GetTrackName(audio,1)", lambda: timeline.GetTrackName("audio", 1))
+    attempt("Project.GetRenderFormats", project.GetRenderFormats)
+    attempt("Project.GetRenderCodecs(wav)", lambda: project.GetRenderCodecs("wav"))
+    attempt("Project.GetCurrentRenderFormatAndCodec", project.GetCurrentRenderFormatAndCodec)
+    attempt("Project.GetRenderPresetList", project.GetRenderPresetList)
+    attempt("Project.GetRenderJobList", project.GetRenderJobList)
+    attempt("MediaPool.GetRootFolder", pool.GetRootFolder)
+    for name in ("ImportTimelineFromFile", "AppendToTimeline", "ImportMedia", "CreateTimelineFromClips"):
+        report["MediaPool." + name] = {"ok": callable(getattr(pool, name, None)), "probe": "callable only"}
+    for name in ("SetCurrentTimecode", "Export", "AddTrack", "SetTrackName", "CreateSubtitlesFromAudio",
+                 "DetectSceneCuts", "AddMarker", "DeleteMarkerByCustomData", "GetMarkerByCustomData",
+                 "UpdateMarkerCustomData", "GetUniqueId"):
+        report["Timeline." + name] = {"ok": callable(getattr(timeline, name, None)), "probe": "callable only"}
+    report["resolve.GetProductName"] = {"ok": True, "sample": str(resolve.GetProductName())}
+    response.update({"ok": True, "capabilities": report})
+
+
+def frame_timecode(frame, nominal, drop):
+    """Inverse of timecode_frame: absolute frame count to HH:MM:SS:FF (drop-frame aware)."""
+    require(frame >= 0, "Negative timecode")
+    if drop:
+        skipped = nominal // 15
+        per_minute = nominal * 60 - skipped
+        per_ten = nominal * 600 - skipped * 9
+        tens, rest = divmod(frame, per_ten)
+        frame += skipped * 9 * tens
+        if rest > skipped:
+            frame += skipped * ((rest - skipped) // per_minute)
+    hours, rem = divmod(frame, nominal * 3600)
+    minutes, rem = divmod(rem, nominal * 60)
+    seconds, frames = divmod(rem, nominal)
+    return f"{hours % 24:02}:{minutes:02}:{seconds:02}{';' if drop else ':'}{frames:02}"
+
+
+def timeline_timing(timeline):
+    """Exact timeline clock: rational rate, drop flag, start frame/timecode and playhead (absolute frames)."""
+    playhead, cursor, rate, drop = timing(timeline)
+    nominal = round(rate)
+    start_tc = timeline.GetStartTimecode()
+    return {"rateNum": rate.numerator, "rateDen": rate.denominator, "nominal": nominal, "dropFrame": drop,
+            "startFrame": int(timeline.GetStartFrame()), "endFrame": int(timeline.GetEndFrame()),
+            "startTimecode": str(start_tc), "playheadFrame": int(playhead), "playheadTimecode": str(cursor),
+            "startTimecodeFrame": timecode_frame(start_tc, nominal, drop)}
+
+
+def read_timeline(request, response):
+    """Markers, timing and (optionally) audio track contents. Read-only."""
+    _, project, timeline, identity = connect()
+    response.update(identity)
+    clock = timeline_timing(timeline)
+    markers = []
+    for frame, info in sorted((timeline.GetMarkers() or {}).items()):
+        markers.append({"frame": int(frame), "name": str(info.get("name", "")), "note": str(info.get("note", "")),
+                        "color": str(info.get("color", "")), "duration": int(info.get("duration", 1) or 1),
+                        "customData": str(info.get("customData", ""))})
+    tracks = []
+    if request.get("includeItems"):
+        for index in range(1, int(timeline.GetTrackCount("audio") or 0) + 1):
+            items = []
+            for item in timeline.GetItemListInTrack("audio", index) or []:
+                items.append({"id": item.GetUniqueId(), "name": item.GetName(),
+                              "start": int(item.GetStart()), "end": int(item.GetEnd())})
+            tracks.append({"index": index, "name": timeline.GetTrackName("audio", index),
+                           "locked": bool(timeline.GetIsTrackLocked("audio", index)), "items": items})
+    response.update({"ok": True, "timelineName": timeline.GetName(), "projectName": project.GetName(),
+                     "timing": clock, "markers": markers, "audioTracks": tracks})
+
+
+def get_playhead(response):
+    _, _, timeline, identity = connect()
+    response.update(identity)
+    playhead, cursor, rate, drop = timing(timeline)
+    response.update({"ok": True, "frame": int(playhead), "timecode": str(cursor),
+                     "startFrame": int(timeline.GetStartFrame())})
+
+
+def set_playhead(request, response):
+    _, _, timeline, identity = same_target(request["target"])
+    response.update(identity)
+    _, _, rate, drop = timing(timeline)
+    nominal = round(rate)
+    start = int(timeline.GetStartFrame())
+    frame = int(request["frame"])
+    require(frame >= start, "Playhead precedes the timeline start")
+    start_label = timecode_frame(timeline.GetStartTimecode(), nominal, drop)
+    code = frame_timecode(start_label + (frame - start), nominal, drop)
+    require(timeline.SetCurrentTimecode(code), "Resolve refused the playhead position")
+    after, cursor, _, _ = timing(timeline)
+    require(after == frame, "Resolve did not move the playhead to the requested frame")
+    response.update({"ok": True, "frame": after, "timecode": str(cursor)})
+
+
+def export_timeline(request, response):
+    """Export the active timeline as OTIO for read-back of occupied ranges. Writes only the given file."""
+    resolve, _, timeline, identity = connect()
+    response.update(identity)
+    target = Path(request["path"])
+    require(target.suffix == ".otio" and target.parent.is_dir(), "Choose an .otio path in an existing folder")
+    require(timeline.Export(str(target), resolve.EXPORT_OTIO, resolve.EXPORT_NONE), "Resolve could not export OTIO")
+    require(target.is_file() and target.stat().st_size > 0, "Resolve wrote no OTIO file")
+    response.update({"ok": True, "path": str(target)})
+
+
+def import_timeline(request, response):
+    """Import a SoundPlus FCPXML/OTIO as a NEW timeline; the editor's timelines are never modified."""
+    _, project, _, identity = same_target(request["target"])
+    response.update(identity)
+    path = Path(request["path"]).resolve(strict=True)
+    require(path.suffix in (".fcpxml", ".otio"), "Only .fcpxml or .otio timelines are imported")
+    with path.open("rb") as file:
+        require(hashlib.file_digest(file, "sha256").hexdigest() == request["sha256"],
+                "The timeline file changed after it was prepared")
+    name = str(request["timelineName"])[:120]
+    pool = project.GetMediaPool()
+    existing = {project.GetTimelineByIndex(i).GetName() for i in range(1, int(project.GetTimelineCount() or 0) + 1)}
+    require(name not in existing, "A timeline with this name already exists in Resolve")
+    response["importAttempted"] = True
+    created = pool.ImportTimelineFromFile(str(path), {"timelineName": name, "importSourceClips": True})
+    require(created, "Resolve did not import the timeline file")
+    clips = sum(len(created.GetItemListInTrack("audio", i) or [])
+                for i in range(1, int(created.GetTrackCount("audio") or 0) + 1))
+    require(clips == int(request["clips"]), f"Resolve imported {clips} audio clips; expected {request['clips']}")
+    response.update({"ok": True, "timeline": created.GetUniqueId(), "timelineName": created.GetName(),
+                     "clips": clips})
+
+
+def find_item(timeline, uid):
+    for index in range(1, int(timeline.GetTrackCount("audio") or 0) + 1):
+        for item in timeline.GetItemListInTrack("audio", index) or []:
+            if item.GetUniqueId() == uid:
+                return item, index
+    return None, 0
+
+
+def replace_item(request, response):
+    """Versioned replace: point the placed item's media at the new version, keeping position, trims and track."""
+    _, _, timeline, identity = same_target(request["target"])
+    response.update(identity)
+    path = Path(request["path"]).resolve(strict=True)
+    with path.open("rb") as file:
+        require(hashlib.file_digest(file, "sha256").hexdigest() == request["sha256"],
+                "The new version changed after it was rendered")
+    item, index = find_item(timeline, request["item"])
+    require(item, "The placed item is no longer on this timeline")
+    before = (int(item.GetStart()), int(item.GetEnd()), index)
+    media = item.GetMediaPoolItem()
+    require(media and callable(getattr(media, "ReplaceClip", None)), "This Resolve cannot replace clip media")
+    previous = media.GetClipProperty().get("File Path", "")
+    response["replaceAttempted"] = True
+    require(media.ReplaceClip(str(path)), "Resolve refused to replace the clip media")
+    after_item, after_index = find_item(timeline, request["item"])
+    require(after_item, "The replaced item disappeared")
+    after = (int(after_item.GetStart()), int(after_item.GetEnd()), after_index)
+    current = after_item.GetMediaPoolItem().GetClipProperty().get("File Path", "")
+    require(Path(current).resolve() == path, "Resolve still references the previous version")
+    require(after == before, "Resolve changed the item position, length or track during replace")
+    response.update({"ok": True, "item": request["item"], "previousPath": previous, "path": str(path),
+                     "start": after[0], "end": after[1], "track": after[2]})
+
+
+def serve():
+    """Persistent session: one JSON request per stdin line, one JSON response per stdout line."""
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        response = {"ok": False}
+        try:
+            request = json.loads(line)
+            response["id"] = request.get("id")
+            if request.get("operation") == "ping":
+                response.update({"ok": True, "pong": True})
+            else:
+                dispatch(request, response)
+        except Exception as error:
+            response["error"] = str(error)
+        sys.stdout.write(json.dumps(response) + "\n")
+        sys.stdout.flush()
+
+
 MARKER_COLORS = {"Blue", "Cyan", "Green", "Yellow", "Red", "Pink", "Purple", "Fuchsia", "Rose",
                  "Lavender", "Sky", "Mint", "Lemon", "Sand", "Cocoa", "Cream"}
 
@@ -337,21 +544,39 @@ def add_markers(request, response):
     require(len(verified) == len(added), "Resolve did not retain every added marker")
 
 
+def dispatch(request, response):
+    operation = request["operation"]
+    if operation == "probe":
+        _, _, timeline, identity = connect()
+        timing(timeline)
+        response.update(identity)
+        response["ok"] = True
+    elif operation == "place":
+        place(request, response)
+    elif operation == "markers":
+        add_markers(request, response)
+    elif operation == "capabilities":
+        capabilities(response)
+    elif operation == "timeline.read":
+        read_timeline(request, response)
+    elif operation == "playhead.get":
+        get_playhead(response)
+    elif operation == "playhead.set":
+        set_playhead(request, response)
+    elif operation == "timeline.export":
+        export_timeline(request, response)
+    elif operation == "timeline.import":
+        import_timeline(request, response)
+    elif operation == "replace":
+        replace_item(request, response)
+    else:
+        raise RuntimeError("Unknown transfer request")
+
+
 def main(source, destination):
     response = {"ok": False}
     try:
-        request = json.loads(Path(source).read_text())
-        if request["operation"] == "probe":
-            _, _, timeline, identity = connect()
-            timing(timeline)
-            response.update(identity)
-            response["ok"] = True
-        elif request["operation"] == "place":
-            place(request, response)
-        elif request["operation"] == "markers":
-            add_markers(request, response)
-        else:
-            raise RuntimeError("Unknown transfer request")
+        dispatch(json.loads(Path(source).read_text()), response)
     except Exception as error:
         response["error"] = str(error)
     pending = destination + ".pending"
@@ -363,4 +588,7 @@ def main(source, destination):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    if sys.argv[1:] == ["--serve"]:
+        serve()
+    else:
+        main(*sys.argv[1:])

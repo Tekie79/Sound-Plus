@@ -1,0 +1,159 @@
+{
+  "capabilities": {
+    "MediaPool.AppendToTimeline": {
+      "ok": true,
+      "probe": "callable only"
+    },
+    "MediaPool.CreateTimelineFromClips": {
+      "ok": true,
+      "probe": "callable only"
+    },
+    "MediaPool.GetRootFolder": {
+      "ok": true,
+      "sample": null,
+      "type": "PyRemoteObject"
+    },
+    "MediaPool.ImportMedia": {
+      "ok": true,
+      "probe": "callable only"
+    },
+    "MediaPool.ImportTimelineFromFile": {
+      "ok": true,
+      "probe": "callable only"
+    },
+    "Project.GetCurrentRenderFormatAndCodec": {
+      "ok": true,
+      "sample": 2,
+      "type": "dict"
+    },
+    "Project.GetRenderCodecs(wav)": {
+      "ok": true,
+      "sample": 0,
+      "type": "dict"
+    },
+    "Project.GetRenderFormats": {
+      "ok": true,
+      "sample": 23,
+      "type": "dict"
+    },
+    "Project.GetRenderJobList": {
+      "ok": true,
+      "sample": 0,
+      "type": "list"
+    },
+    "Project.GetRenderPresetList": {
+      "ok": true,
+      "sample": 37,
+      "type": "list"
+    },
+    "Timeline.AddMarker": {
+      "ok": true,
+      "probe": "callable only"
+    },
+    "Timeline.AddTrack": {
+      "ok": true,
+      "probe": "callable only"
+    },
+    "Timeline.CreateSubtitlesFromAudio": {
+      "ok": true,
+      "probe": "callable only"
+    },
+    "Timeline.DeleteMarkerByCustomData": {
+      "ok": true,
+      "probe": "callable only"
+    },
+    "Timeline.DetectSceneCuts": {
+      "ok": true,
+      "probe": "callable only"
+    },
+    "Timeline.Export": {
+      "ok": true,
+      "probe": "callable only"
+    },
+    "Timeline.GetCurrentTimecode": {
+      "ok": true,
+      "sample": "01:00:51:00",
+      "type": "str"
+    },
+    "Timeline.GetEndFrame": {
+      "ok": true,
+      "sample": 88924,
+      "type": "int"
+    },
+    "Timeline.GetItemListInTrack(subtitle,1)": {
+      "ok": false,
+      "sample": null,
+      "type": "NoneType"
+    },
+    "Timeline.GetMarkerByCustomData": {
+      "ok": true,
+      "probe": "callable only"
+    },
+    "Timeline.GetMarkers": {
+      "ok": true,
+      "sample": 0,
+      "type": "dict"
+    },
+    "Timeline.GetName": {
+      "ok": true,
+      "sample": "M00 receiver",
+      "type": "str"
+    },
+    "Timeline.GetSetting(timelineFrameRate)": {
+      "ok": true,
+      "sample": 24.0,
+      "type": "float"
+    },
+    "Timeline.GetSetting(timelineSampleRate)": {
+      "ok": true,
+      "sample": "48000",
+      "type": "str"
+    },
+    "Timeline.GetStartFrame": {
+      "ok": true,
+      "sample": 86400,
+      "type": "int"
+    },
+    "Timeline.GetStartTimecode": {
+      "ok": true,
+      "sample": "01:00:00:00",
+      "type": "str"
+    },
+    "Timeline.GetTrackCount(audio)": {
+      "ok": true,
+      "sample": 3,
+      "type": "int"
+    },
+    "Timeline.GetTrackCount(subtitle)": {
+      "ok": true,
+      "sample": 0,
+      "type": "int"
+    },
+    "Timeline.GetTrackName(audio,1)": {
+      "ok": true,
+      "sample": "Audio 1",
+      "type": "str"
+    },
+    "Timeline.GetUniqueId": {
+      "ok": true,
+      "probe": "callable only"
+    },
+    "Timeline.SetCurrentTimecode": {
+      "ok": true,
+      "probe": "callable only"
+    },
+    "Timeline.SetTrackName": {
+      "ok": true,
+      "probe": "callable only"
+    },
+    "Timeline.UpdateMarkerCustomData": {
+      "ok": true,
+      "probe": "callable only"
+    }
+  },
+  "date": "2026-12-02",
+  "note": "'callable only' entries were checked with callable(getattr()); a nonexistent name returns False, so True means the method exists. Behaviour of mutating calls is verified separately in a throwaway project.",
+  "probe": "resources/resolve/transfer.py operation=capabilities (read-only)",
+  "product": "DaVinci Resolve Studio",
+  "resolveVersion": "21.1.2.10"
+}

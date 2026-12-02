@@ -169,10 +169,38 @@ void TransferController::execute(TransferRequest r, TransferArtifact prepared)
             writeTransferReceipt(receipts, r.id, record);
             auto request = record.clone();
             auto *toResolve = request.getDynamicObject();
-            toResolve->setProperty("operation", "place");
+            const bool replacing = r.replaceItem.isNotEmpty();
+            toResolve->setProperty("operation", replacing ? "replace" : "place");
             toResolve->setProperty("track", r.resolveTrack);
+            if (replacing)
+            {
+                toResolve->setProperty("item", r.replaceItem);
+                fields->setProperty("replaces", r.replacesReceipt);
+            }
             auto result = callResolveTransfer(bridge, request, stop);
             fields->setProperty("receiver", result);
+            if (replacing)
+            {
+                // Same safety contract as placement: only a read-back-verified replace counts.
+                if (!(bool)result["ok"] || result["item"].toString() != r.replaceItem)
+                {
+                    safeRetry = !(bool)result["replaceAttempted"];
+                    auto message = result["error"].toString();
+                    if ((bool)result["replaceAttempted"])
+                        message += " Inspect the Resolve item before retrying.";
+                    throw std::runtime_error(message.isNotEmpty() ? message.toStdString() : "Replace was not verified");
+                }
+                fields->setProperty("status", "Replaced");
+                placedTrack = (int)result["track"];
+                writeTransferReceipt(receipts, r.id, record);
+                update([&](auto &s)
+                {
+                    s.status = "Replaced";
+                    s.placedTrack = placedTrack;
+                    s.running = s.cancellable = false;
+                });
+                return;
+            }
             if (!(bool)result["ok"] || result["item"].toString().isEmpty())
             {
                 safeRetry = !(bool)result["placementAttempted"];

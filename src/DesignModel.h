@@ -518,6 +518,27 @@ struct DesignMarker
     juce::String id = juce::Uuid().toString(), name;
     int64_t frame = 0;
 };
+// M10: the Resolve timeline this design is aligned to. Resolve frame `anchorFrame` (absolute, on the
+// timeline's rational clock) is design sample 0. Identity fields detect a different project/timeline.
+struct ResolveLink
+{
+    juce::String project, timeline, projectName, timelineName;
+    int64_t rateNum = 24, rateDen = 1;
+    bool dropFrame = false;
+    int64_t startFrame = 0, anchorFrame = 0;
+    juce::String startTimecode;
+    bool operator==(const ResolveLink &) const = default;
+};
+// M10: an editor's spot (usually imported from a Resolve marker). `frame` is in design samples;
+// `resolveFrame` is the absolute Resolve frame it came from. Spots are editorial metadata, never audio.
+struct DesignSpot
+{
+    juce::String id = juce::Uuid().toString(), name, note, color, origin = "resolve", resolveKey;
+    int64_t frame = 0, resolveFrame = 0, durationFrames = 1;
+    bool changedInResolve = false, removedInResolve = false;
+    bool operator==(const DesignSpot &) const = default;
+};
+constexpr size_t maxDesignSpots = 2048;
 struct DesignDocument
 {
     juce::String id = juce::Uuid().toString(), name = "Untitled design", activeVariation, selectedLayer,
@@ -530,6 +551,8 @@ struct DesignDocument
     bool liveInserts = false;     // Transient retained-instance routing; never saved.
     bool takeProcessing = false;  // Transient partition contract, never a saved static change.
     std::vector<DesignMarker> markers;
+    std::optional<ResolveLink> resolveLink;
+    std::vector<DesignSpot> spots;
     DesignMix original;
     VariationSettings variationSettings;
     DesignRenderSettings renderSettings;
