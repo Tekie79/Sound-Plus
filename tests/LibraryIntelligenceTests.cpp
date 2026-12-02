@@ -1,6 +1,7 @@
 // M13 end-to-end regressions on an isolated catalog: background measurement through the real
 // LibraryService, feature filters and words, details record, exact duplicates, smart collections
 // (incl. organization backup), descriptor ranking rules and verified tagged copies.
+#include "AcousticFeatures.h"
 #include "AudioDescriptors.h"
 #include "LibraryService.h"
 #include "TaggedCopy.h"
@@ -11,6 +12,7 @@
 #include <thread>
 namespace
 {
+std::set<juce::String> tonePairNames() { return {"steady tone.wav", "steady tone copy.aif"}; }
 int checks = 0;
 void check(bool ok, const char *why)
 {
@@ -98,7 +100,7 @@ void runLibraryIntelligenceTests(const juce::File &base)
                   return read.pendingFeatures(10).empty();
               },
               "Every recording measured in the background");
-        const std::set<juce::String> tonePair{"steady tone.wav", "steady tone copy.aif"};
+        const std::set<juce::String> tonePair = tonePairNames();
         auto settle = [&](const juce::String &q, const std::set<juce::String> &want, const char *why)
         {
             until([&] { return query(q) == want; }, why, 10000);
@@ -171,6 +173,33 @@ void runLibraryIntelligenceTests(const juce::File &base)
               "Sidecar records the copy's SHA-256");
         auto again = writeTaggedCopy(source, fields, out, "DOORWood_Slam");
         check(again.audio != copy.audio, "A second export never overwrites the first");
+    }
+    // Review SP-03 migration: earlier 16-bit/capped digests never group and are measured again, keeping captions.
+    {
+        sqlite3 *raw = nullptr;
+        check(sqlite3_open(dbFile.getFullPathName().toRawUTF8(), &raw) == SQLITE_OK, "Open catalog");
+        check(sqlite3_exec(raw, "UPDATE acoustic_features SET pcm_digest='legacy16',caption='kept caption' WHERE "
+                                "asset IN (SELECT id FROM assets WHERE name LIKE 'steady tone%')",
+                           nullptr, nullptr, nullptr) == SQLITE_OK &&
+                  sqlite3_changes(raw) == 2,
+              "Simulate two legacy-digest records");
+        sqlite3_close(raw);
+        Catalog writer(dbFile);
+        check(writer.search("duplicates:exact").empty(), "Legacy digests are not exact matches");
+        auto pending = writer.pendingFeatures(10);
+        check(pending.size() == 2, "Legacy-digest records are measured again");
+        for (auto &a : pending)
+        {
+            auto f = measureAcousticFeatures(juce::File(a.path), {});
+            writer.storeFeatures(a, &f);
+        }
+        std::set<juce::String> again;
+        for (auto &a : writer.search("duplicates:exact"))
+            again.insert(a.name);
+        check(again == tonePairNames(), "Re-measured copies group again with v2 digests");
+        check(writer.pendingFeatures(10).empty(), "Nothing left pending");
+        check(writer.describeMetadata(pending[0].id)["features"]["caption"].toString() == "kept caption",
+              "Caption carried over through re-measurement");
     }
 
     // Descriptor ranking rules on synthetic embeddings.

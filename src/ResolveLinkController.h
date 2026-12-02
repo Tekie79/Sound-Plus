@@ -106,9 +106,11 @@ class ResolveLinkController final : private juce::Timer
         run([this, request](juce::var &out) { out = bridge.request(request, 15000); },
             [done](const juce::var &r)
             {
+                const auto unresolved = markerProblems(r);
                 done("Resolve markers: " + juce::String((int)r["added"]) + " added, " + juce::String((int)r["moved"]) +
-                         " moved, " + juce::String((int)r["removed"]) + " removed (SoundPlus-owned only)",
-                     true);
+                         " moved, " + juce::String((int)r["updated"]) + " updated, " + juce::String((int)r["removed"]) +
+                         " removed (SoundPlus-owned only)" + (unresolved.isEmpty() ? juce::String() : ". " + unresolved),
+                     unresolved.isEmpty());
             },
             done);
     }
@@ -215,6 +217,30 @@ class ResolveLinkController final : private juce::Timer
         if (!queued)
             done("Resolve link is busy; try again", false);
     }
+  public:
+    // Conflicts and failures from a markers.sync reply (verified by the receiver's read-back); empty when
+    // the reply is complete.
+    static juce::String markerProblems(const juce::var &r)
+    {
+        if ((bool)r["complete"])
+            return {};
+        juce::StringArray parts;
+        if (auto *c = r["conflicts"].getArray(); c && !c->isEmpty())
+        {
+            juce::StringArray frames;
+            for (auto &x : *c)
+                frames.add(juce::String((juce::int64)x["frame"]));
+            parts.add(juce::String(c->size()) + " spot(s) not placed: frame occupied in Resolve (" +
+                      frames.joinIntoString(", ").substring(0, 80) + "); existing markers were left in place");
+        }
+        if (auto *f = r["failed"].getArray(); f && !f->isEmpty())
+            parts.add(juce::String(f->size()) + " marker change(s) not confirmed by Resolve");
+        if (parts.isEmpty())
+            parts.add("Resolve did not confirm the marker set");
+        return parts.joinIntoString("; ");
+    }
+
+  private:
     juce::var spotsRequest() const
     {
         const auto &d = session.document;
@@ -332,7 +358,17 @@ class ResolveLinkController final : private juce::Timer
                                 return;
                             markerPolling = false;
                             if (needPush && (bool)pushed["ok"])
-                                lastPushedSpotsHash = pushHash;
+                            {
+                                // Only a complete, read-back-verified sync is remembered; otherwise the
+                                // next poll retries and the problem stays visible (review SP-05).
+                                const auto problems = markerProblems(pushed);
+                                if (problems.isEmpty())
+                                    lastPushedSpotsHash = pushHash;
+                                if (problems != lastMarkerProblems && onSyncMessage)
+                                    onSyncMessage(problems.isEmpty() ? juce::String("Resolve markers in sync")
+                                                                     : "Resolve markers: " + problems + ". Retrying.");
+                                lastMarkerProblems = problems;
+                            }
                             if (!(bool)read["ok"] || !session.document.resolveLink ||
                                 read["timeline"].toString() != session.document.resolveLink->timeline)
                                 return;
@@ -355,6 +391,7 @@ class ResolveLinkController final : private juce::Timer
                 });
         }
     }
+    juce::String lastMarkerProblems;
     void observe(const ResolveLink &link, int64_t frame, double nowMs)
     {
         const bool playing = session.ownsPlayback();

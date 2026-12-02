@@ -177,6 +177,21 @@ class DesignSession final : public juce::Component, private juce::Timer
                        const juce::String &mapping, bool relink = false);
     void addExternal(const juce::File &, int64_t placement = -1);
     void addExternals(const juce::StringArray &, int64_t placement);
+    // Design tools (M16, review SP-02). Where a rendered file goes and which clip it replaces, captured
+    // when the job started. The source snapshot is compared field by field before committing.
+    struct ToolPlacement
+    {
+        juce::String label, document, variation, take, track, clip;
+        DesignLayer source;
+        int64_t placement = 0;
+    };
+    // Inspects `file` off the message thread, then inserts it and mutes the source clip as ONE undoable
+    // edit — only if the originating document, variation, take, track and source clip are unchanged.
+    // `done(ok, detail)` runs exactly once on the message thread (immediately when refused): on success
+    // `detail` is the new clip id, otherwise the reason. Nothing in the design changes on refusal.
+    void placeToolRender(const juce::File &, const ToolPlacement &,
+                         std::function<void(bool, const juce::String &)> done);
+    juce::String toolPlacementProblem(const ToolPlacement &) const;
     void replaceSource(const juce::String &layer, const juce::File &);
     void addPoolSource(const juce::String &layer, const Asset &, int64_t first, int64_t last,
                        bool external = false);
@@ -468,7 +483,7 @@ class DesignSession final : public juce::Component, private juce::Timer
     Stamp stamp(Operation);
     bool accepts(Stamp) const;
     void finishOperation(Stamp);
-    void enqueue(Stamp, std::function<std::function<void()>()>);
+    bool enqueue(Stamp, std::function<std::function<void()>()>);
     std::unique_ptr<LiveInsertSession> liveInserts;
     AudioClient *liveAudio = nullptr;
     double lastLiveSync = -1000;

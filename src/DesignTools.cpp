@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <limits>
 #include <map>
 #include <memory>
 #include <random>
@@ -21,6 +22,8 @@ std::vector<float> mono(const Buffer &b)
 }
 int nextPow2(int n)
 {
+    if (n > (1 << 30))
+        throw std::length_error("Transform too large for a design tool");
     int p = 1;
     while (p < n)
         p <<= 1;
@@ -268,6 +271,8 @@ Buffer dopplerPassBy(const Buffer &source, double rate, const PassBy &p)
 Buffer seamlessLoop(const Buffer &source, double rate, double crossfadeSeconds, int repeats)
 {
     const int n = source.getNumSamples();
+    if (n < 4)
+        throw std::length_error("Loop source is too short");
     const int fade = std::clamp((int)std::lround(crossfadeSeconds * rate), 1, n / 3);
     const int length = n - fade;
     Buffer loop(source.getNumChannels(), length);
@@ -285,10 +290,15 @@ Buffer seamlessLoop(const Buffer &source, double rate, double crossfadeSeconds, 
         }
     if (repeats <= 1)
         return loop;
-    Buffer bed(source.getNumChannels(), length * repeats);
+    // Callers that render long beds stream the single cycle instead (DesignToolJob). In memory, the
+    // repeated length is checked in 64-bit before allocating.
+    const int64_t total = (int64_t)length * repeats;
+    if (total > std::numeric_limits<int>::max())
+        throw std::length_error("Loop bed exceeds the 32-bit frame range");
+    Buffer bed(source.getNumChannels(), (int)total);
     for (int r = 0; r < repeats; ++r)
         for (int c = 0; c < source.getNumChannels(); ++c)
-            bed.copyFrom(c, r * length, loop, c, 0, length);
+            bed.copyFrom(c, (int)((int64_t)r * length), loop, c, 0, length);
     return bed;
 }
 Buffer upmixTo51(const Buffer &stereo, double rate, double centreAmount, double surroundAmount, double lfeAmount)

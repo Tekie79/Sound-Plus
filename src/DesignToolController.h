@@ -1,17 +1,16 @@
 #pragma once
 #include "DesignSession.h"
+#include "DesignToolJob.h"
 #include "DesignTools.h"
-#include "FileSync.h"
+#include "TrackModel.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_gui_basics/juce_gui_basics.h>
-#include <fcntl.h>
-#include <unistd.h>
 namespace sp
 {
-// M16 non-destructive design tools. A tool reads the selected clip's source range, renders a new
-// 32-bit float WAV (+ provenance JSON) into "<output folder>/Design Tools", adds it on the same track
-// at the matching position and mutes the source clip (undoable). Rendering never runs on the message
-// or audio thread; sources are only read.
+// M16 non-destructive design tools. A tool verifies and reads the selected clip's source range, renders
+// a new 32-bit float WAV (+ provenance JSON) into "<output folder>/Design Tools", then inserts it on the
+// same track and mutes the source clip as one undoable edit, only if the design context is unchanged.
+// Rendering never runs on the message or audio thread; sources are only read.
 class DesignToolController
 {
   public:
@@ -86,12 +85,51 @@ class DesignToolController
             return done("The selection changed", false);
         if (tool.id == "align")
             return align(clips, done);
+        // Preflight (SP-06): output length and peak memory from checked 64-bit arithmetic, against the
+        // budget shared by every running tool job, before anything is read or allocated.
+        std::shared_ptr<ToolMemoryReservation> reservation;
+        try
+        {
+            const auto &a = clips[0].input.asset;
+            const int64_t frames = clips[0].input.last - clips[0].input.first;
+            int64_t second = 0;
+            int secondChannels = 0;
+            if (tool.clips > 1)
+            {
+                second = clips[1].input.last - clips[1].input.first;
+                secondChannels = clips[1].input.asset.channels;
+            }
+            const auto estimate = estimateTool(tool.id, values, frames, std::max(1, a.channels),
+                                               a.sampleRate > 0 ? a.sampleRate : session.document.sampleRate,
+                                               second, secondChannels);
+            reservation = std::make_shared<ToolMemoryReservation>(estimate.bytes);
+            if (!reservation->ok())
+                return done(tool.name + " needs about " + juce::File::descriptionOfSizeInBytes(estimate.bytes) +
+                                " of memory" + (ToolMemoryReservation::reserved() > 0
+                                                    ? juce::String(" and other design tools are still rendering")
+                                                    : juce::String()) +
+                                "; shorten the clip or reduce the length/repeats",
+                            false);
+        }
+        catch (const std::exception &e)
+        {
+            return done(tool.name + ": " + juce::String::fromUTF8(e.what()), false);
+        }
         const auto folder = session.outputFolder().getChildFile("Design Tools");
         const double designRate = session.document.sampleRate;
+        DesignSession::ToolPlacement target;
+        target.label = "Design tool: " + tool.name.upToFirstOccurrenceOf(" (", false, false);
+        target.document = session.document.id;
+        target.variation = session.document.activeVariation;
+        target.take = session.document.activeTake;
+        target.track = clips[0].layer.trackId;
+        target.clip = clips[0].layer.id;
+        target.source = clips[0].layer;
+        target.placement = clips[0].layer.placement;
         auto flag = alive;
         done("Rendering " + tool.name + juce::String::fromUTF8("…"), true);
         juce::Thread::launch(
-            [this, flag, tool, values, clips, folder, designRate, done]
+            [this, flag, tool, values, clips, folder, designRate, done, target, reservation]() mutable
             {
                 juce::String error;
                 juce::File file;
@@ -99,8 +137,10 @@ class DesignToolController
                 try
                 {
                     double rate = 0;
-                    auto source = readClip(clips[0], rate);
+                    auto source = readToolInput(clips[0].input, rate);
+                    juce::Array<juce::var> inputs{toolInputIdentity(clips[0].input, rate)};
                     tools::Buffer result;
+                    int repeats = 1;
                     auto v = [&](const char *k) { return values.at(k); };
                     if (tool.id == "time-stretch")
                         result = tools::timeStretch(source, rate, v("factor"));
@@ -116,7 +156,11 @@ class DesignToolController
                         result = tools::dopplerPassBy(source, rate, p);
                     }
                     else if (tool.id == "loop")
-                        result = tools::seamlessLoop(source, rate, v("crossfade"), (int)v("repeats"));
+                    {
+                        // One cycle in memory; the writer streams the repeats.
+                        result = tools::seamlessLoop(source, rate, v("crossfade"), 1);
+                        repeats = (int)v("repeats");
+                    }
                     else if (tool.id == "upmix")
                     {
                         if (source.getNumChannels() != 2)
@@ -137,29 +181,43 @@ class DesignToolController
                     else if (tool.id == "cross-synthesis")
                     {
                         double modRate = 0;
-                        auto modulator = readClip(clips[1], modRate);
+                        auto modulator = readToolInput(clips[1].input, modRate);
                         if (std::abs(modRate - rate) > 0.5)
                             throw std::runtime_error("Cross-synthesis needs clips at the same sample rate");
+                        inputs.add(toolInputIdentity(clips[1].input, modRate));
                         result = tools::crossSynthesis(source, modulator, rate);
                     }
                     else
                         throw std::runtime_error("Unknown tool");
-                    file = writeResult(result, rate, folder, clips[0], tool, values);
+                    source = {};
+                    file = writeToolResult(result, rate, repeats, folder, clips[0].input.name, tool.id, values, inputs);
                 }
                 catch (const std::exception &e)
                 {
                     error = juce::String::fromUTF8(e.what());
                 }
-                juce::MessageManager::callAsync([this, flag, clips, file, offset, error, done, tool]
+                reservation.reset(); // Release the memory budget before handing back to the UI.
+                target.placement = std::max<int64_t>(0, target.placement + offset);
+                juce::MessageManager::callAsync([this, flag, file, error, done, tool, target]
                 {
                     if (!*flag)
-                        return;
+                        return discardToolResult(file);
                     if (error.isNotEmpty())
-                        return done(tool.name + " failed: " + error, false);
-                    place(clips[0], file, offset);
-                    done(tool.name + juce::String::fromUTF8(" → ") + file.getFileName() +
-                             " (source clip muted; undo to revert)",
-                         true);
+                        return done(tool.name + " failed: " + error + ". Nothing was changed", false);
+                    session.placeToolRender(file, target, [flag, file, done, tool](bool ok, const juce::String &detail)
+                    {
+                        if (!ok)
+                            discardToolResult(file); // Unreferenced output is not left behind.
+                        if (!*flag)
+                            return;
+                        if (!ok)
+                            return done(tool.name + " not placed: " + detail +
+                                            ". The rendered file was removed and the source clip is unchanged",
+                                        false);
+                        done(tool.name + juce::String::fromUTF8(" → ") + file.getFileName() +
+                                 " (source clip muted; one undo restores it)",
+                             true);
+                    });
                 });
             });
     }
@@ -167,9 +225,8 @@ class DesignToolController
   private:
     struct Clip
     {
-        juce::String id, trackId, path, name;
-        int64_t first = 0, last = 0, placement = 0;
-        double rate = 0;
+        ToolInput input;
+        DesignLayer layer; // Snapshot for the placement context check.
     };
     std::vector<Clip> selectedClips() const
     {
@@ -178,12 +235,20 @@ class DesignToolController
         const auto &mix = session.document.activeMix();
         auto add = [&](const DesignLayer &l)
         {
-            if (std::any_of(clips.begin(), clips.end(), [&](auto &c) { return c.id == l.id; }) || l.source.path.isEmpty())
+            if (std::any_of(clips.begin(), clips.end(), [&](auto &c) { return c.layer.id == l.id; }) ||
+                l.source.path.isEmpty())
                 return;
-            clips.push_back({l.id, l.trackId, l.source.path, l.name.isNotEmpty() ? l.name : l.source.name,
-                             std::max<int64_t>(0, l.region.startSample),
-                             l.region.endSample < 0 ? l.source.samples : l.region.endSample, l.placement,
-                             l.source.sampleRate});
+            Clip c;
+            c.layer = l;
+            c.input.role = clips.empty() ? "source" : "modulator";
+            c.input.clipId = l.id;
+            c.input.trackId = l.trackId;
+            c.input.name = l.name.isNotEmpty() ? l.name : l.source.name;
+            c.input.asset = l.source;
+            c.input.first = std::max<int64_t>(0, l.region.startSample);
+            c.input.last = l.region.endSample < 0 ? l.source.samples : l.region.endSample;
+            c.input.placement = l.placement;
+            clips.push_back(std::move(c));
         };
         for (auto &l : mix.layers)
             if (l.id == session.document.selectedLayer)
@@ -197,82 +262,13 @@ class DesignToolController
             add(*l);
         return clips;
     }
-    static tools::Buffer readClip(const Clip &clip, double &rate)
-    {
-        juce::AudioFormatManager formats;
-        formats.registerBasicFormats();
-        std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(juce::File(clip.path)));
-        if (!reader)
-            throw std::runtime_error("Cannot read " + clip.name.toStdString());
-        rate = reader->sampleRate;
-        const auto length = clip.last - clip.first;
-        if (length <= 0 || length > (int64_t)(rate * 600))
-            throw std::runtime_error("Design tools work on clips up to 10 minutes");
-        tools::Buffer b((int)reader->numChannels, (int)length);
-        if (!reader->read(&b, 0, (int)length, clip.first, true, true))
-            throw std::runtime_error("Read failed for " + clip.name.toStdString());
-        return b;
-    }
-    static juce::File writeResult(const tools::Buffer &audio, double rate, const juce::File &folder, const Clip &clip,
-                                  const Tool &tool, const std::map<juce::String, double> &values)
-    {
-        if (!folder.createDirectory())
-            throw std::runtime_error("Cannot create the Design Tools folder");
-        float peak = 0;
-        for (int c = 0; c < audio.getNumChannels(); ++c)
-            peak = std::max(peak, audio.getMagnitude(c, 0, audio.getNumSamples()));
-        if (!std::isfinite(peak))
-            throw std::runtime_error("The tool produced invalid samples");
-        const auto base = juce::File::createLegalFileName(juce::File(clip.name).getFileNameWithoutExtension() + " - " + tool.id);
-        auto file = folder.getNonexistentChildFile(base, ".wav", false);
-        juce::WavAudioFormat wav;
-        juce::StringPairArray tags;
-        tags.set(juce::WavAudioFormat::bwavDescription, "SoundPlus design tool " + tool.id);
-        tags.set(juce::WavAudioFormat::bwavOriginator, "SoundPlus");
-        std::unique_ptr<juce::AudioFormatWriter> writer(
-            audio.getNumChannels() == 6
-                ? wav.createWriterFor(file.createOutputStream().release(), rate, juce::AudioChannelSet::create5point1(), 32, tags, 0)
-                : wav.createWriterFor(file.createOutputStream().release(), rate, (unsigned)audio.getNumChannels(), 32, tags, 0));
-        if (!writer || !writer->writeFromAudioSampleBuffer(audio, 0, audio.getNumSamples()))
-            throw std::runtime_error("Cannot write the rendered clip");
-        writer.reset();
-        auto provenance = juce::var(new juce::DynamicObject());
-        auto *o = provenance.getDynamicObject();
-        o->setProperty("version", 1);
-        o->setProperty("tool", tool.id);
-        auto params = juce::var(new juce::DynamicObject());
-        for (auto &[k, v] : values)
-            params.getDynamicObject()->setProperty(k, v);
-        o->setProperty("params", params);
-        o->setProperty("source", clip.path);
-        o->setProperty("sourceFirst", (juce::int64)clip.first);
-        o->setProperty("sourceLast", (juce::int64)clip.last);
-        o->setProperty("peak", peak);
-        o->setProperty("created", juce::Time::getCurrentTime().toISO8601(true));
-        file.withFileExtension("json").replaceWithText(juce::JSON::toString(provenance));
-        const int fd = ::open(file.getFullPathName().toRawUTF8(), O_RDONLY);
-        fullSync(fd);
-        if (fd >= 0)
-            ::close(fd);
-        return file;
-    }
-    void place(const Clip &clip, const juce::File &file, int64_t offset)
-    {
-        session.document.selectedTrack = clip.trackId; // New clip lands on the source's track.
-        session.addExternal(file, std::max<int64_t>(0, clip.placement + offset));
-        session.edit("Mute design-tool source", [&](auto &d)
-        {
-            for (auto &l : d.activeMix().layers)
-                if (l.id == clip.id)
-                    l.mute = true;
-        });
-    }
     // Impact stacker: moves every other selected clip so its transient onset meets the first's.
     void align(const std::vector<Clip> &clips, Done done)
     {
         auto flag = alive;
         const double designRate = session.document.sampleRate;
-        juce::Thread::launch([this, flag, clips, designRate, done]
+        const auto document = session.document.id, variation = session.document.activeVariation;
+        juce::Thread::launch([this, flag, clips, designRate, done, document, variation]
         {
             std::vector<double> onsets;
             juce::String error;
@@ -281,29 +277,37 @@ class DesignToolController
                 for (auto &c : clips)
                 {
                     double rate = 0;
-                    auto b = readClip(c, rate);
+                    auto b = readToolInput(c.input, rate);
                     const double onset = tools::onsetSample(b, rate);
                     // Onset on the design timeline (placement + onset converted to design samples).
-                    onsets.push_back(onset < 0 ? -1 : (double)c.placement + onset * designRate / rate);
+                    onsets.push_back(onset < 0 ? -1 : (double)c.layer.placement + onset * designRate / rate);
                 }
             }
             catch (const std::exception &e)
             {
                 error = juce::String::fromUTF8(e.what());
             }
-            juce::MessageManager::callAsync([this, flag, clips, onsets, error, done]
+            juce::MessageManager::callAsync([this, flag, clips, onsets, error, done, document, variation]
             {
                 if (!*flag)
                     return;
                 if (error.isNotEmpty())
-                    return done("Align failed: " + error, false);
+                    return done("Align failed: " + error + ". Nothing was moved", false);
+                if (session.document.id != document || session.document.activeVariation != variation)
+                    return done("Align cancelled: the design changed while measuring", false);
+                for (auto &c : clips)
+                {
+                    const auto *now = findClip(session.document.activeMix(), c.layer.id);
+                    if (!now || now->placement != c.layer.placement)
+                        return done("Align cancelled: a selected clip moved while measuring", false);
+                }
                 const auto offsets = tools::alignmentOffsets(onsets);
                 int moved = 0;
                 session.edit("Align transients", [&](auto &d)
                 {
                     for (size_t i = 1; i < clips.size(); ++i)
                         for (auto &l : d.activeMix().layers)
-                            if (l.id == clips[i].id && offsets[i] != 0)
+                            if (l.id == clips[i].layer.id && offsets[i] != 0)
                             {
                                 l.placement = std::max<int64_t>(0, l.placement + offsets[i]);
                                 ++moved;

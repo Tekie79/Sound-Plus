@@ -45,3 +45,7 @@ All tools are offline and run on a background thread, never the audio callback, 
 - [ ] Real-time versions of selected tools as inserts (frequency shifter, ring modulation), if wanted.
 - [ ] Formant-preserving pitch shift; transient-preserving stretch.
 - [ ] Per-tool presets and a parameter panel instead of prompts.
+
+## Review follow-up
+
+Independent review findings SP-01, SP-02 and SP-06 (source identity, one verified edit, output/memory preflight) are fixed. See [REVIEW_15500F5_FIXES.md](REVIEW_15500F5_FIXES.md). Provenance is now version 2, listing every verified input.

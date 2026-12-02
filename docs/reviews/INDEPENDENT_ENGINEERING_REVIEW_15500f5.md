@@ -2,6 +2,8 @@
 
 Reviewed application baseline `15500f53a9610fa583f4f7c9b2fd9b47f2c87b1c` on December 2, 2026.
 
+> Fix status: SP-01…SP-06 are addressed in [REVIEW_15500F5_FIXES.md](../REVIEW_15500F5_FIXES.md) (automated retests pass; native, live-Resolve and large-job retests are registered as UT-REV-01…04).
+
 ## Assessment
 
 SoundPlus has a substantial native editing and sound-design foundation. The inspected application separates device I/O, hosted plugins, and AI into helpers. Its regression suite exercises the shared timeline, mixer, recovery, media transfer, and Library against generated fixtures. The latest Design Tools integration bypasses source-identity checks already present in the render pipeline and splits a single user action across two edits. Resolve sync also has gaps where reports of success can diverge from receiver state.

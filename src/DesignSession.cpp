@@ -270,7 +270,7 @@ bool DesignSession::accepts(DialogToken token) const
     return token.lifetime == lifetime && token.operation == dialogSerial && !quitting;
 }
 
-void DesignSession::enqueue(Stamp token, std::function<std::function<void()>()> task)
+bool DesignSession::enqueue(Stamp token, std::function<std::function<void()>()> task)
 {
     juce::Component::SafePointer<DesignSession> safe(this);
     auto post = services.post;
@@ -345,6 +345,7 @@ void DesignSession::enqueue(Stamp token, std::function<std::function<void()>()> 
         message = "Background queue is busy; current design retained. Try again.";
         notify();
     }
+    return accepted;
 }
 
 juce::File DesignSession::outputFolder() const
@@ -1421,6 +1422,127 @@ void DesignSession::addExternals(const juce::StringArray &files, int64_t placeme
                         });
                 };
             });
+}
+namespace
+{
+// Settles a design-tool placement exactly once. If the queued completion is dropped (the design was
+// closed or replaced while inspecting), the last owner reports the cancellation through `post`.
+struct ToolPlacementOutcome
+{
+    std::function<void(bool, const juce::String &)> done;
+    std::function<void(std::function<void()>)> post;
+    bool settled = false;
+    void settle(bool ok, const juce::String &detail)
+    {
+        if (settled)
+            return;
+        settled = true;
+        if (auto d = std::move(done))
+            d(ok, detail);
+    }
+    ~ToolPlacementOutcome()
+    {
+        if (settled || !done)
+            return;
+        if (post)
+            post([d = std::move(done)] { d(false, "Design changed before the render was placed"); });
+    }
+};
+bool sameToolSource(const DesignLayer &a, const DesignLayer &b)
+{
+    return a.trackId == b.trackId && a.placement == b.placement && a.source.path == b.source.path &&
+           a.source.size == b.source.size && a.source.modified == b.source.modified &&
+           a.source.inode == b.source.inode && a.region.startSample == b.region.startSample &&
+           a.region.endSample == b.region.endSample && a.reverse == b.reverse;
+}
+} // namespace
+juce::String DesignSession::toolPlacementProblem(const ToolPlacement &target) const
+{
+    if (replacing || quitting)
+        return "Design is changing";
+    if (document.id != target.document || document.activeVariation != target.variation ||
+        document.activeTake != target.take)
+        return "Design, variation or take changed while rendering";
+    const auto &mix = document.activeMix();
+    if (target.track.isNotEmpty() && mix.trackSchema)
+    {
+        const auto *track = findTrack(mix, target.track);
+        if (!track || track->kind != TrackKind::audio)
+            return "The source track was removed";
+    }
+    const auto *clip = findClip(mix, target.clip);
+    if (!clip)
+        return "The source clip was removed";
+    if (!sameToolSource(*clip, target.source))
+        return "The source clip was moved, trimmed or relinked while rendering";
+    return {};
+}
+void DesignSession::placeToolRender(const juce::File &file, const ToolPlacement &target,
+                                    std::function<void(bool, const juce::String &)> done)
+{
+    auto outcome = std::make_shared<ToolPlacementOutcome>();
+    outcome->done = std::move(done);
+    outcome->post = services.post;
+    if (auto problem = toolPlacementProblem(target); problem.isNotEmpty())
+        return outcome->settle(false, problem);
+    protectStartupEdits();
+    auto token = stamp(Operation::import);
+    working = true;
+    juce::Component::SafePointer<DesignSession> safe(this);
+    auto pending = outcome;
+    const bool accepted = enqueue(
+        token,
+        [safe, file, target, pending]() mutable -> std::function<void()>
+        {
+            // Only the completion owns the outcome from here, so a dropped completion reports once.
+            auto owner = std::move(pending);
+            Asset asset;
+            juce::String error;
+            try
+            {
+                asset = inspectDesignSource(file);
+            }
+            catch (const std::exception &e)
+            {
+                error = "Rendered file could not be inspected: " + juce::String(e.what());
+            }
+            return [safe, owner, asset, error, target]
+            {
+                if (!safe)
+                    return;
+                safe->working = !safe->acceptedImports.empty();
+                if (error.isNotEmpty())
+                    return owner->settle(false, error);
+                if (auto problem = safe->toolPlacementProblem(target); problem.isNotEmpty())
+                    return owner->settle(false, problem);
+                const auto revision = safe->document.revision;
+                juce::String added;
+                safe->edit(target.label,
+                           [&](auto &d)
+                           {
+                               auto &mix = d.activeMix();
+                               auto layer = makeDesignLayer(asset, 0, asset.samples, true);
+                               if (!mix.layout.id.isEmpty())
+                                   initialiseRouting(layer, mix.layout);
+                               layer.placement = std::max<int64_t>(0, target.placement);
+                               attachClip(d, layer, target.track);
+                               added = layer.id;
+                               for (auto &l : mix.layers)
+                                   if (l.id == target.clip)
+                                       l.mute = true;
+                               d.selectedLayer = layer.id;
+                               mix.layers.push_back(std::move(layer));
+                           });
+                const auto *clip = findClip(safe->document.activeMix(), added);
+                const auto *source = findClip(safe->document.activeMix(), target.clip);
+                if (safe->document.revision == revision || !clip || !source || !source->mute)
+                    return owner->settle(false, safe->message.isNotEmpty() ? safe->message
+                                                                           : juce::String("The design refused the edit"));
+                owner->settle(true, added);
+            };
+        });
+    if (!accepted)
+        outcome->settle(false, "Background queue is busy; nothing was changed");
 }
 void DesignSession::replaceSource(const juce::String &id, const juce::File &file)
 {

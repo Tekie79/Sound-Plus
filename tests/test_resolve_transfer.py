@@ -340,25 +340,114 @@ class BridgeV2Tests(unittest.TestCase):
         self.assertEqual(store[25]["customData"], "soundplus:a")
         self.assertNotIn(30, store)
 
+    def test_marker_conflict_keeps_both_markers(self):
+        # SP-05: moving a SoundPlus marker onto an editor marker's frame leaves both where they are.
+        timeline, store = self.marker_timeline({20: {"name": "Hit", "note": "", "color": "Sand", "customData": "soundplus:a"},
+                                                40: {"name": "Editor", "note": "", "color": "Red", "customData": ""}})
+        response = {}
+        with patch.object(bridge, "same_target", return_value=(None, None, timeline, self.identity)):
+            bridge.sync_markers({"target": self.identity, "markers": [{"id": "a", "frame": 40, "name": "Hit"}]}, response)
+        self.assertEqual(store[20]["customData"], "soundplus:a")
+        self.assertEqual(store[40]["name"], "Editor")
+        self.assertEqual((response["moved"], response["skipped"], response["complete"]), (0, 1, False))
+        self.assertEqual(response["conflicts"][0]["reason"], "editor marker")
+
+    def test_marker_conflict_chain_blocks_other_moves(self):
+        # A marker that must stay put still occupies its frame for other spots.
+        timeline, store = self.marker_timeline({20: {"name": "A", "note": "", "color": "Sand", "customData": "soundplus:a"},
+                                                30: {"name": "B", "note": "", "color": "Sand", "customData": "soundplus:b"},
+                                                40: {"name": "Editor", "note": "", "color": "Red", "customData": ""}})
+        response = {}
+        with patch.object(bridge, "same_target", return_value=(None, None, timeline, self.identity)):
+            bridge.sync_markers({"target": self.identity, "markers": [{"id": "a", "frame": 40, "name": "A"},
+                                                                      {"id": "b", "frame": 20, "name": "B"}]}, response)
+        self.assertEqual((store[20]["customData"], store[30]["customData"]), ("soundplus:a", "soundplus:b"))
+        self.assertEqual(len(response["conflicts"]), 2)
+        self.assertFalse(response["complete"])
+
+    def test_marker_note_and_colour_changes_persist(self):
+        timeline, store = self.marker_timeline({20: {"name": "Hit", "note": "old", "color": "Sand", "customData": "soundplus:a"}})
+        response = {}
+        with patch.object(bridge, "same_target", return_value=(None, None, timeline, self.identity)):
+            bridge.sync_markers({"target": self.identity,
+                                 "markers": [{"id": "a", "frame": 20, "name": "Hit", "note": "new", "color": "Cyan"}]},
+                                response)
+        self.assertEqual((store[20]["note"], store[20]["color"]), ("new", "Cyan"))
+        self.assertEqual((response["updated"], response["complete"]), (1, True))
+        again = {}
+        with patch.object(bridge, "same_target", return_value=(None, None, timeline, self.identity)):
+            bridge.sync_markers({"target": self.identity,
+                                 "markers": [{"id": "a", "frame": 20, "name": "Hit", "note": "new", "color": "Cyan"}]},
+                                again)
+        self.assertEqual((again["unchanged"], again["updated"], again["complete"]), (1, 0, True))
+
+    def test_marker_failure_stays_visible_and_restores(self):
+        timeline, store = self.marker_timeline({20: {"name": "Hit", "note": "", "color": "Sand", "customData": "soundplus:a"}})
+        add = timeline.AddMarker.side_effect
+        calls = []
+
+        def flaky(frame, *rest):
+            calls.append(frame)
+            return False if frame == 25 else add(frame, *rest)
+        timeline.AddMarker.side_effect = flaky
+        response = {}
+        request = {"target": self.identity, "markers": [{"id": "a", "frame": 25, "name": "Hit"}]}
+        with patch.object(bridge, "same_target", return_value=(None, None, timeline, self.identity)):
+            bridge.sync_markers(request, response)
+        self.assertFalse(response["complete"])
+        self.assertEqual(store[20]["customData"], "soundplus:a")  # Restored, not lost.
+        timeline.AddMarker.side_effect = add
+        retry = {}
+        with patch.object(bridge, "same_target", return_value=(None, None, timeline, self.identity)):
+            bridge.sync_markers(request, retry)
+        self.assertEqual((retry["moved"], retry["complete"]), (1, True))
+        self.assertEqual(store[25]["customData"], "soundplus:a")
+
+    def signature_timeline(self, start=100, enabled=True, zoom=1.0):
+        item = Mock()
+        item.GetStart.return_value, item.GetEnd.return_value = start, start + 48
+        item.GetName.return_value = "Shot"
+        item.GetLeftOffset.return_value = 0
+        item.GetMediaPoolItem.return_value.GetMediaId.return_value = "m1"
+        item.GetClipEnabled.return_value = True
+        item.GetProperty.return_value = {"ZoomX": zoom, "Opacity": 100.0}
+        item.GetCurrentVersion.return_value = {"versionName": "Version 1", "versionType": 0}
+        item.GetNumNodes.return_value = 1
+        item.GetLUT.return_value = ""
+        item.GetFusionCompCount.return_value = 0
+        t = Mock()
+        t.GetTrackCount.side_effect = lambda kind: 1 if kind == "video" else 0
+        t.GetItemListInTrack.return_value = [item]
+        t.GetIsTrackEnabled.return_value = enabled
+        t.GetSetting.side_effect = lambda key: {"timelineFrameRate": "24"}.get(key, "1920")
+        return t
+
+    def signature(self, timeline, identity=None):
+        response = {}
+        identity = identity or self.identity
+        with patch.object(bridge, "connect", return_value=(None, None, timeline, identity)):
+            bridge.timeline_signature({"target": self.identity, "markIn": 0, "markOut": 500}, response)
+        return response
+
     def test_signature_changes_when_edit_changes(self):
-        def timeline_with(start):
-            item = Mock()
-            item.GetStart.return_value, item.GetEnd.return_value = start, start + 48
-            item.GetName.return_value = "Shot"
-            item.GetLeftOffset.return_value = 0
-            item.GetMediaPoolItem.return_value.GetMediaId.return_value = "m1"
-            t = Mock()
-            t.GetTrackCount.side_effect = lambda kind: 1 if kind == "video" else 0
-            t.GetItemListInTrack.return_value = [item]
-            return t
-        sigs = []
-        for start in (100, 100, 101):
-            response = {}
-            with patch.object(bridge, "connect", return_value=(None, None, timeline_with(start), self.identity)):
-                bridge.timeline_signature({"markIn": 0, "markOut": 500}, response)
-            sigs.append(response["signature"])
+        sigs = [self.signature(self.signature_timeline(start))["signature"] for start in (100, 100, 101)]
         self.assertEqual(sigs[0], sigs[1])
         self.assertNotEqual(sigs[1], sigs[2])
+
+    def test_signature_covers_picture_settings(self):
+        # SP-04: track enable and supported transform changes invalidate a cached proxy.
+        base = self.signature(self.signature_timeline())
+        self.assertNotEqual(base["signature"], self.signature(self.signature_timeline(enabled=False))["signature"])
+        self.assertNotEqual(base["signature"], self.signature(self.signature_timeline(zoom=1.1))["signature"])
+        self.assertIn("track and clip enable", base["covers"])
+        self.assertIn("grade node parameter values", base["misses"])
+
+    def test_signature_refuses_other_project_or_timeline(self):
+        # SP-04: an identical edit in another project/timeline is refused, not reported as a match.
+        for other in ({"project": "Q", "timeline": self.identity["timeline"]},
+                      {"project": self.identity["project"], "timeline": "T2"}):
+            with self.assertRaisesRegex(RuntimeError, "changed"):
+                self.signature(self.signature_timeline(), identity=dict(other, resolveVersion="21"))
 
     def test_import_refuses_name_collision(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -283,7 +283,8 @@ String Catalog::metadataWhere(const String &q, const String &root)
                 continue;
             }
             sql += " AND EXISTS(SELECT 1 FROM acoustic_features f WHERE f.asset=a.id AND f.revision=a.revision AND "
-                   "f.pcm_digest<>'' AND (SELECT count(*) FROM acoustic_features g WHERE g.pcm_digest=f.pcm_digest)>1)";
+                   "f.pcm_digest LIKE 'pcm2:%' AND (SELECT count(*) FROM acoustic_features g JOIN assets ga ON "
+                   "ga.id=g.asset AND ga.revision=g.revision WHERE g.pcm_digest=f.pcm_digest)>1)";
         }
         else if (k == "status")
         {

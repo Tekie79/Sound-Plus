@@ -32,7 +32,7 @@ add_library(soundplus_core STATIC
   src/HostedRack.cpp src/PluginProcessing.cpp src/PluginSession.cpp src/SourcePools.cpp src/SourcePerformance.cpp src/DesignPoolSession.cpp
   src/AcousticMetadata.cpp src/MetadataFields.cpp src/ChannelDetails.cpp src/ChannelLayout.cpp src/SurroundXY.cpp src/LayoutDesign.cpp src/Catalog.cpp src/LibraryService.cpp src/MacSources.mm src/AudioStream.cpp src/AudioIPC.cpp
   src/ModelPack.cpp src/AIProcess.cpp src/Waveform.cpp src/WaveformPreview.cpp src/Reference.cpp src/RetrievalIndex.cpp
-  src/ResolveSession.cpp src/ResolveSpots.cpp src/TimelineInterchange.cpp src/PictureReference.mm src/AcousticFeatures.cpp src/AudioDescriptors.cpp src/VoiceQuery.mm src/TaggedCopy.cpp src/DesignTools.cpp
+  src/ResolveSession.cpp src/ResolveSpots.cpp src/TimelineInterchange.cpp src/PictureReference.mm src/AcousticFeatures.cpp src/AudioDescriptors.cpp src/VoiceQuery.mm src/TaggedCopy.cpp src/DesignTools.cpp src/DesignToolJob.cpp
   src/PerformanceState.cpp src/MultiPad.cpp src/InsertChain.cpp src/DesignModel.cpp src/TrackModel.cpp src/AutomationWriter.cpp src/PerformTake.cpp src/TakeCapture.cpp src/DesignAudio.cpp src/DesignSession.cpp src/LiveInsertSession.cpp src/DesignTakeSession.cpp src/DesignRecovery.cpp src/DesignLive.cpp src/WorkspaceTransfer.cpp src/TransferFolder.mm src/AudioPlaybackService.cpp src/CanvasEditing.cpp src/IconRegistry.cpp)
 target_include_directories(soundplus_core PUBLIC src)
 target_compile_definitions(soundplus_core PUBLIC
@@ -104,6 +104,8 @@ add_custom_command(TARGET SoundPlus POST_BUILD
     "$<TARGET_BUNDLE_DIR:SoundPlus>/Contents/Frameworks/libonnxruntime.1.22.1.dylib"
   COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_DIR:SoundPlus>/Contents/Resources/Licenses"
   COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_SOURCE_DIR}/resources/resolve/transfer.py" "$<TARGET_BUNDLE_DIR:SoundPlus>/Contents/Resources/resolve-transfer.py"
+  # Bytecode left by an import of the bundled script must not ship (it breaks strict signing checks).
+  COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_BUNDLE_DIR:SoundPlus>/Contents/Resources/__pycache__"
   COMMAND ${CMAKE_COMMAND} -E copy "${JUCE_DIR}/LICENSE.md"
     "$<TARGET_BUNDLE_DIR:SoundPlus>/Contents/Resources/Licenses/JUCE-8.0.6.txt"
   COMMAND ${CMAKE_COMMAND} -E copy "${SOUNDPLUS_VST3_SDK}/LICENSE.txt"
@@ -132,8 +134,9 @@ if(BUILD_TESTING)
   target_sources(SoundPlusTests PRIVATE tests/PostAuditTests.cpp tests/ResolveLinkTests.cpp tests/PictureTests.mm)
   set_source_files_properties(tests/PictureTests.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
   add_test(NAME picture_reference COMMAND SoundPlusTests --picture "${CMAKE_BINARY_DIR}/picture-tests")
-  target_sources(SoundPlusTests PRIVATE tests/AcousticFeaturesTests.cpp tests/LibraryIntelligenceTests.cpp tests/DesignToolsTests.cpp)
+  target_sources(SoundPlusTests PRIVATE tests/AcousticFeaturesTests.cpp tests/LibraryIntelligenceTests.cpp tests/DesignToolsTests.cpp tests/DesignToolSafetyTests.cpp)
   add_test(NAME design_tools COMMAND SoundPlusTests --design-tools)
+  add_test(NAME design_tool_safety COMMAND SoundPlusTests --design-tool-safety "${CMAKE_BINARY_DIR}/design-tool-safety")
   add_test(NAME library_intelligence COMMAND SoundPlusTests --library-intelligence "${CMAKE_BINARY_DIR}/library-intelligence")
   set_tests_properties(library_intelligence PROPERTIES TIMEOUT 180)
   add_test(NAME acoustic_features COMMAND SoundPlusTests --acoustic-features "${CMAKE_BINARY_DIR}/acoustic-feature-tests")

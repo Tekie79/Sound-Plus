@@ -20,8 +20,9 @@ struct AcousticFeatures
     double centroidHz = 0, flatness = 0; // Long-term spectrum of active frames
     double loopScore = 0;           // Head/tail seam similarity, 0..1
     bool partial = false;           // Only the first 30 minutes were measured
-    juce::String pcmDigest;         // SHA-256 of 16-bit-quantised interleaved PCM + format (container- and
-                                    // metadata-independent: the same audio in WAV/AIFF/BWF matches)
+    juce::String pcmDigest;         // "pcm2:" + SHA-256 of the whole file's interleaved PCM at native precision
+                                    // + frames/rate/channels (container- and metadata-independent: the same
+                                    // audio in WAV/AIFF/BWF matches). Covers the full length even when partial.
     // Coarse classes used for search words and filters.
     juce::String attackClass() const;  // hard | medium | soft
     juce::String tailClass() const;    // none | short | long
@@ -31,6 +32,8 @@ struct AcousticFeatures
 };
 // Streams the whole reader (bounded memory). `roles` gives BS.1770 channel weights (surrounds 1.41,
 // LFE excluded); empty = all channels weight 1. Throws on read failure or cancellation.
+// Exact-duplicate digests carry this version prefix; earlier (16-bit, capped) digests never match.
+inline const juce::String pcmDigestPrefix = "pcm2:";
 AcousticFeatures measureAcousticFeatures(juce::AudioFormatReader &, const juce::StringArray &roles,
                                          const std::function<bool()> &cancelled = {});
 AcousticFeatures measureAcousticFeatures(const juce::File &, const juce::StringArray &roles,

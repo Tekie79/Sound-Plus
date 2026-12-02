@@ -2,6 +2,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include <CommonCrypto/CommonDigest.h>
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <numeric>
 namespace sp
@@ -187,28 +188,57 @@ AcousticFeatures measureAcousticFeatures(juce::AudioFormatReader &reader, const 
     std::vector<float> head, tailRing((size_t)seam, 0.f);
     int64_t tailWrite = 0;
     std::vector<std::vector<float>> spectralFrames; // short list of candidate frames, gated later
+    // Exact-duplicate digest (v2, review SP-03): the WHOLE file, not just the measured 30 minutes, at the
+    // reader's native precision (left-justified 32-bit integers, or IEEE float bits for float files), with
+    // the frame count, exact rate, channel count/order and sample representation in the header. The same
+    // audio in WAV/AIFF/BWF still matches; a one-LSB difference, another length or a swapped channel order
+    // does not.
     CC_SHA256_CTX sha;
     CC_SHA256_Init(&sha);
-    const uint32_t format[2]{(uint32_t)channels, (uint32_t)std::llround(rate)};
-    CC_SHA256_Update(&sha, format, sizeof format);
-    juce::AudioBuffer<float> block(channels, 65536);
-    std::vector<int16_t> quantised;
-    for (int64_t at = 0; at < limit; at += block.getNumSamples())
+    {
+        const char tag[] = "SoundPlus PCM v2";
+        CC_SHA256_Update(&sha, tag, sizeof tag);
+        const int64_t header[4]{(int64_t)channels, (int64_t)reader.lengthInSamples,
+                                std::bit_cast<int64_t>(rate), reader.usesFloatingPointData ? 1 : 0};
+        CC_SHA256_Update(&sha, header, sizeof header);
+    }
+    constexpr int blockFrames = 65536;
+    juce::AudioBuffer<float> block(channels, blockFrames);
+    std::vector<std::vector<int>> raw((size_t)channels, std::vector<int>((size_t)blockFrames));
+    std::vector<int*> rawPointers;
+    for (auto &r : raw)
+        rawPointers.push_back(r.data());
+    std::vector<int32_t> interleaved;
+    auto readRaw = [&](int64_t at, int n)
+    {
+        if (!reader.read(rawPointers.data(), channels, at, n, false))
+            throw std::runtime_error("Audio read failed during measurement");
+        interleaved.resize((size_t)n * (size_t)channels);
+        for (int i = 0; i < n; ++i)
+            for (int c = 0; c < channels; ++c)
+                interleaved[(size_t)i * (size_t)channels + (size_t)c] = (int32_t)raw[(size_t)c][(size_t)i];
+        CC_SHA256_Update(&sha, interleaved.data(), (CC_LONG)(interleaved.size() * sizeof(int32_t)));
+    };
+    for (int64_t at = 0; at < limit; at += blockFrames)
     {
         if (cancelled && cancelled())
             throw std::runtime_error("Measurement cancelled");
-        const int n = (int)std::min<int64_t>(block.getNumSamples(), limit - at);
-        if (!reader.read(&block, 0, n, at, true, true))
-            throw std::runtime_error("Audio read failed during measurement");
-        quantised.resize((size_t)n * (size_t)channels);
+        const int n = (int)std::min<int64_t>(blockFrames, limit - at);
+        readRaw(at, n);
+        // The same conversion JUCE applies when reading to float.
+        for (int c = 0; c < channels; ++c)
+            for (int i = 0; i < n; ++i)
+            {
+                const int v = raw[(size_t)c][(size_t)i];
+                block.setSample(c, i, reader.usesFloatingPointData ? std::bit_cast<float>(v)
+                                                                   : (float)v * (1.0f / 2147483648.0f));
+            }
         for (int i = 0; i < n; ++i)
         {
             double monoValue = 0, power = 0;
             for (int c = 0; c < channels; ++c)
             {
                 const double x = block.getSample(c, i);
-                quantised[(size_t)i * (size_t)channels + (size_t)c] =
-                    (int16_t)std::clamp<long>(std::lround(x * 32768.0), -32768, 32767); // 16-bit sources exact
                 samplePeak = std::max(samplePeak, std::abs(x));
                 truePeak.push(c, x);
                 const double k = filters[(size_t)c].second.process(filters[(size_t)c].first.process(x));
@@ -244,11 +274,17 @@ AcousticFeatures measureAcousticFeatures(juce::AudioFormatReader &reader, const 
                 mono.clear();
             }
         }
-        CC_SHA256_Update(&sha, quantised.data(), (CC_LONG)(quantised.size() * sizeof(int16_t)));
+    }
+    // Beyond the measurement cap the digest still covers every remaining frame.
+    for (int64_t at = limit; at < reader.lengthInSamples; at += blockFrames)
+    {
+        if (cancelled && cancelled())
+            throw std::runtime_error("Measurement cancelled");
+        readRaw(at, (int)std::min<int64_t>(blockFrames, reader.lengthInSamples - at));
     }
     unsigned char digest[CC_SHA256_DIGEST_LENGTH];
     CC_SHA256_Final(digest, &sha);
-    f.pcmDigest = juce::String::toHexString(digest, sizeof digest, 0);
+    f.pcmDigest = pcmDigestPrefix + juce::String::toHexString(digest, sizeof digest, 0);
     f.samplePeakDbfs = db(samplePeak);
     f.truePeakDbtp = db(std::max(samplePeak, truePeak.peak));
     // Integrated loudness: 400 ms blocks every 100 ms, absolute gate -70 LUFS, relative gate -10 LU.

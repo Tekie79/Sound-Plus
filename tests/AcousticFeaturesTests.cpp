@@ -38,6 +38,35 @@ struct BufferReader final : juce::AudioFormatReader
         return true;
     }
 };
+// Procedural integer PCM (left-justified 32-bit, like JUCE's integer readers) without storing it, so
+// 30-minute-plus inputs cost no memory. `tailDelta` changes the last frame only.
+struct GeneratorReader final : juce::AudioFormatReader
+{
+    int tailDelta = 0;
+    GeneratorReader(double rate, int channels, juce::int64 frames, int delta)
+        : AudioFormatReader(nullptr, "generator"), tailDelta(delta)
+    {
+        sampleRate = rate;
+        numChannels = (unsigned)channels;
+        lengthInSamples = frames;
+        bitsPerSample = 16;
+        usesFloatingPointData = false;
+    }
+    bool readSamples(int *const *dest, int channels, int offset, juce::int64 start, int count) override
+    {
+        for (int c = 0; c < channels; ++c)
+            if (dest[c])
+                for (int i = 0; i < count; ++i)
+                {
+                    const auto at = start + i;
+                    int v = (int)((at * 7919 + c * 104729) % 20000) - 10000;
+                    if (at == lengthInSamples - 1)
+                        v += tailDelta;
+                    dest[c][offset + i] = v * 65536;
+                }
+        return true;
+    }
+};
 using Segment = std::pair<double, double>; // seconds, dBFS (AES17: sine peak 1.0 = 0 dBFS)
 juce::AudioBuffer<float> sine(double rate, int channels, double hz, std::initializer_list<Segment> segments,
                               const std::vector<int> &active = {})
@@ -163,8 +192,41 @@ void runAcousticFeatureTests(const juce::File &base)
         auto a = measureAcousticFeatures(write("a.wav", wav, 0), {}),
              b = measureAcousticFeatures(write("a.aiff", aiff, 0), {}),
              c = measureAcousticFeatures(write("c.wav", wav, 0.01f), {});
-        check(a.pcmDigest.length() == 64 && a.pcmDigest == b.pcmDigest, "Same audio in WAV and AIFF: same digest");
+        check(a.pcmDigest.length() == 69 && a.pcmDigest.startsWith(sp::pcmDigestPrefix) && a.pcmDigest == b.pcmDigest,
+              "Same audio in WAV and AIFF: same digest");
         check(a.pcmDigest != c.pcmDigest, "Changed audio: different digest");
+        // Review SP-03: precision, length, tail and channel order all count.
+        auto write24 = [&](const juce::String &name, juce::AudioFormat &format, int frames, bool lsb, bool swap)
+        {
+            auto file = root.getChildFile(name);
+            std::unique_ptr<juce::AudioFormatWriter> w(
+                format.createWriterFor(file.createOutputStream().release(), 48000, 2, 24, {}, 0));
+            auto x = sine(48000, 2, 500, {{1, -6}});
+            x.setSample(1, 10, 0.25f); // Make the channels distinct.
+            juce::AudioBuffer<float> b(2, frames);
+            for (int ch = 0; ch < 2; ++ch)
+                b.copyFrom(swap ? 1 - ch : ch, 0, x, ch, 0, frames);
+            if (lsb) // One 24-bit LSB in the final sample: below 16-bit resolution.
+                b.setSample(0, frames - 1, b.getSample(0, frames - 1) + 1.0f / 8388608.0f);
+            w->writeFromAudioSampleBuffer(b, 0, frames);
+            return file;
+        };
+        auto d24 = measureAcousticFeatures(write24("d.wav", wav, 48000, false, false), {}),
+             d24aiff = measureAcousticFeatures(write24("d.aiff", aiff, 48000, false, false), {}),
+             lsb = measureAcousticFeatures(write24("lsb.wav", wav, 48000, true, false), {}),
+             shorter = measureAcousticFeatures(write24("short.wav", wav, 47999, false, false), {}),
+             swapped = measureAcousticFeatures(write24("swap.wav", wav, 48000, false, true), {});
+        check(d24.pcmDigest == d24aiff.pcmDigest, "24-bit WAV and AIFF renderings still match");
+        check(d24.pcmDigest != lsb.pcmDigest, "One 24-bit LSB difference does not match (SP-03)");
+        check(d24.pcmDigest != shorter.pcmDigest, "Different length does not match");
+        check(d24.pcmDigest != swapped.pcmDigest, "Swapped channel order does not match");
+        // Identical first 30 minutes, different final frame (beyond the measurement cap).
+        const juce::int64 frames = 8000LL * 1801;
+        GeneratorReader same(8000, 1, frames, 0), same2(8000, 1, frames, 0), tail(8000, 1, frames, 1);
+        auto p = measureAcousticFeatures(same, {}), q = measureAcousticFeatures(same2, {}),
+             t = measureAcousticFeatures(tail, {});
+        check(p.partial && t.partial && p.pcmDigest == q.pcmDigest, "Identical long recordings match");
+        check(p.pcmDigest != t.pcmDigest, "Altered tail after 30 minutes does not match (SP-03)");
     }
     std::cout << "Acoustic features (M13): " << checks << " checks passed\n";
 }

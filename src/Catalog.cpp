@@ -180,7 +180,10 @@ std::vector<Asset> Catalog::pendingFeatures(int limit)
     std::vector<Asset> out;
     Statement s(db, ("SELECT " + juce::String(columns) +
                      " FROM assets a JOIN roots r ON r.id=a.root_id WHERE a.state='ready' AND a.online=1 AND "
-                     "NOT EXISTS(SELECT 1 FROM acoustic_features f WHERE f.asset=a.id AND f.revision=a.revision) "
+                     "NOT EXISTS(SELECT 1 FROM acoustic_features f WHERE f.asset=a.id AND f.revision=a.revision "
+                     // Records with an earlier exact-duplicate digest (review SP-03) are measured again;
+                     // captions and descriptors carry over in storeFeatures.
+                     "AND NOT (f.pcm_digest<>'' AND f.pcm_digest NOT LIKE 'pcm2:%')) "
                      "ORDER BY a.rowid LIMIT ?")
                         .toRawUTF8());
     s.bind(1, (int64_t)limit);
@@ -292,7 +295,8 @@ juce::var Catalog::featuresForUnchecked(const juce::String &id)
 {
     Statement s(db, "SELECT f.lufs,f.lra,f.true_peak,f.attack_ms,f.decay40_ms,f.centroid,f.attack,f.tail,f.tonal,"
                     "f.loopable,f.caption,f.partial,f.error,f.pcm_digest,(SELECT count(*) FROM acoustic_features d "
-                    "WHERE d.pcm_digest=f.pcm_digest AND f.pcm_digest<>'') FROM acoustic_features f JOIN assets a ON "
+                    "JOIN assets da ON da.id=d.asset AND da.revision=d.revision "
+                    "WHERE d.pcm_digest=f.pcm_digest AND f.pcm_digest LIKE 'pcm2:%') FROM acoustic_features f JOIN assets a ON "
                     "a.id=f.asset AND a.revision=f.revision WHERE f.asset=?");
     s.bind(1, id);
     if (!s.step())

@@ -43,18 +43,26 @@ class PictureController final : private juce::Timer
     }
     // Attaches a video file. With a Resolve link and a matching frame rate, the file's start
     // timecode aligns it automatically; otherwise video t=0 is design sample 0 (nudge to adjust).
-    void attach(const juce::File &file, Done done, juce::String origin = "file")
+    // `stillValid` (optional) is checked on the message thread before anything is recorded, so a slow
+    // inspection never writes into a design that replaced the requesting one; `extra` adds fields to
+    // the same edit.
+    void attach(const juce::File &file, Done done, juce::String origin = "file", std::function<bool()> stillValid = {},
+                std::function<void(PictureLink &)> extra = {})
     {
         auto flag = alive;
         worker.submit(
-            [this, flag, file, origin, done]
+            [this, flag, file, origin, done, stillValid, extra]
             {
                 auto info = inspectPicture(file);
                 juce::MessageManager::callAsync(
-                    [this, flag, file, origin, done, info]
+                    [this, flag, file, origin, done, info, stillValid, extra]
                     {
                         if (!*flag)
                             return;
+                        if (stillValid && !stillValid())
+                            return done("The design or its Resolve link changed while preparing the picture; "
+                                        "nothing was attached",
+                                        false);
                         if (!info.valid)
                             return done(info.error, false);
                         PictureLink p;
@@ -73,6 +81,8 @@ class PictureController final : private juce::Timer
                             p.offsetSample = resolveFrameToSample(*link, info.firstFrame, session.document.sampleRate);
                             alignment = "aligned by timecode " + p.timecode;
                         }
+                        if (extra)
+                            extra(p);
                         session.editMetadata("Attach picture", [&](auto &d) { d.picture = p; });
                         session.spotProposals.clear();
                         show(true);
@@ -93,11 +103,14 @@ class PictureController final : private juce::Timer
         const auto rate = (int64_t)d.sampleRate;
         const auto length = std::max<int64_t>(mixDuration(d.activeMix(), d.sampleRate), rate * 10);
         const auto first = link.anchorFrame, last = sampleToResolveFrame(link, length, d.sampleRate);
-        const auto folder = cache.getChildFile(juce::File::createLegalFileName(link.timeline));
+        // Keyed by the linked project AND timeline IDs (review SP-04): an identically named timeline in
+        // another project never shares a cached proxy.
+        const auto folder = cache.getChildFile(juce::File::createLegalFileName(link.project + "-" + link.timeline));
         folder.createDirectory();
+        const auto document = d.id;
         auto flag = alive;
         worker.submit(
-            [this, flag, link, first, last, folder, done]
+            [this, flag, link, first, last, folder, done, document]
             {
                 juce::var r;
                 juce::String error, signature;
@@ -106,8 +119,10 @@ class PictureController final : private juce::Timer
                 juce::File file;
                 try
                 {
-                    // The cache key includes the edit signature: a changed edit renders a new proxy.
-                    auto sig = resolve.bridgeSession().request(signatureRequest(first, last), 15000);
+                    // The cache key includes the edit signature: a changed edit renders a new proxy. The signature
+                    // is refused unless the linked project and timeline are active, so a cache hit is never
+                    // attached for another timeline.
+                    auto sig = resolve.bridgeSession().request(signatureRequest(link, first, last), 15000);
                     if (!(bool)sig["ok"])
                         throw std::runtime_error(sig["error"].toString().toStdString());
                     signature = sig["signature"].toString();
@@ -115,10 +130,10 @@ class PictureController final : private juce::Timer
                     file = folder.getChildFile(name + ".mov");
                     if (file.existsAsFile())
                     {
-                        juce::MessageManager::callAsync([this, flag, file, done, first, last, signature]
+                        juce::MessageManager::callAsync([this, flag, file, done, first, last, signature, document, link]
                         {
                             if (*flag)
-                                attachProxy(file, first, last, signature, done);
+                                attachProxy(file, first, last, signature, document, link, done);
                         });
                         return;
                     }
@@ -142,7 +157,7 @@ class PictureController final : private juce::Timer
                     error = juce::String::fromUTF8(e.what());
                 }
                 juce::MessageManager::callAsync(
-                    [this, flag, file, error, done, r, first, last, signature]
+                    [this, flag, file, error, done, r, first, last, signature, document, link]
                     {
                         if (!*flag)
                             return;
@@ -150,7 +165,7 @@ class PictureController final : private juce::Timer
                             return done("Proxy render failed: " + error +
                                             ((bool)r["settingsRestored"] ? "" : " (check Resolve render settings)"),
                                         false);
-                        attachProxy(file, first, last, signature, done);
+                        attachProxy(file, first, last, signature, document, link, done);
                     });
             });
     }
@@ -257,7 +272,7 @@ class PictureController final : private juce::Timer
                 juce::var r;
                 try
                 {
-                    r = resolve.bridgeSession().request(signatureRequest(p.rangeFirst, p.rangeLast), 15000);
+                    r = resolve.bridgeSession().request(signatureRequest(link, p.rangeFirst, p.rangeLast), 15000);
                 }
                 catch (const std::exception &e)
                 {
@@ -270,12 +285,20 @@ class PictureController final : private juce::Timer
                         if (!*flag)
                             return;
                         if (!(bool)r["ok"])
-                            return done("Could not read the Resolve edit: " + r["error"].toString(), false);
-                        done(r["signature"].toString() == p.signature
-                                 ? juce::String("Proxy matches the current Resolve edit")
-                                 : juce::String("Proxy is stale: the Resolve edit changed in this range. Run \"Render "
-                                                "proxy from linked Resolve range\" to refresh it."),
-                             r["signature"].toString() == p.signature);
+                            return done("Could not check the linked Resolve timeline: " + r["error"].toString(), false);
+                        juce::StringArray misses;
+                        if (auto *m = r["misses"].getArray())
+                            for (auto &v : *m)
+                                misses.add(v.toString());
+                        const auto limits = misses.isEmpty() ? juce::String()
+                                                             : " Not detectable: " + misses.joinIntoString(", ") + ".";
+                        const bool same = r["signature"].toString() == p.signature;
+                        done((same ? juce::String("Proxy matches the linked Resolve edit.")
+                                   : juce::String("Proxy is stale: the linked Resolve edit or picture settings changed in "
+                                                  "this range. Run \"Render proxy from linked Resolve range\" to refresh "
+                                                  "it.")) +
+                                 limits,
+                             same);
                     });
             });
     }
@@ -318,25 +341,31 @@ class PictureController final : private juce::Timer
         Content &content() { return *static_cast<Content *>(getContentComponent()); }
         PictureController &owner;
     };
-    void attachProxy(const juce::File &file, int64_t first, int64_t last, const juce::String &signature, Done done)
+    // Attaches only to the design (and Resolve link) that requested the proxy; range and signature are
+    // recorded in the same edit as the picture.
+    void attachProxy(const juce::File &file, int64_t first, int64_t last, const juce::String &signature,
+                     const juce::String &document, const ResolveLink &link, Done done)
     {
-        attach(file,
-               [this, first, last, signature, done](const juce::String &message, bool ok)
+        attach(file, done, "resolve-proxy",
+               [this, document, link]
                {
-                   if (ok && session.document.picture)
-                       session.editMetadata("Record proxy range", [&](auto &d)
-                       {
-                           d.picture->rangeFirst = first;
-                           d.picture->rangeLast = last;
-                           d.picture->signature = signature;
-                       });
-                   done(message, ok);
+                   return session.document.id == document && session.document.resolveLink &&
+                          *session.document.resolveLink == link;
                },
-               "resolve-proxy");
+               [first, last, signature](PictureLink &p)
+               {
+                   p.rangeFirst = first;
+                   p.rangeLast = last;
+                   p.signature = signature;
+               });
     }
-    static juce::var signatureRequest(int64_t first, int64_t last)
+    static juce::var signatureRequest(const ResolveLink &link, int64_t first, int64_t last)
     {
         auto request = juce::var(new juce::DynamicObject());
+        auto target = juce::var(new juce::DynamicObject());
+        target.getDynamicObject()->setProperty("project", link.project);
+        target.getDynamicObject()->setProperty("timeline", link.timeline);
+        request.getDynamicObject()->setProperty("target", target);
         request.getDynamicObject()->setProperty("operation", "timeline.signature");
         request.getDynamicObject()->setProperty("markIn", (juce::int64)first);
         request.getDynamicObject()->setProperty("markOut", (juce::int64)last);

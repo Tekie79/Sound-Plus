@@ -563,64 +563,150 @@ def render_proxy(request, response):
         response["settingsRestored"] = bool(restored)
 
 
+def _marker_fields(want):
+    """The fields SoundPlus publishes for a spot, exactly as Resolve stores them."""
+    return (str(want.get("name", ""))[:128] or "SoundPlus spot", str(want.get("note", ""))[:512],
+            str(want.get("color", "Sand")))
+
+
+def _info_fields(info):
+    return (str(info.get("name", "")), str(info.get("note", "")), str(info.get("color", "")))
+
+
 def sync_markers(request, response):
     """Make Resolve's SoundPlus-owned markers (custom data "soundplus:<id>") equal the requested set.
-    Markers without that prefix belong to the editor and are never added, moved or removed here."""
+    Markers without that prefix belong to the editor and are never added, moved or removed here.
+
+    Destinations are checked BEFORE anything is deleted: a spot whose frame is taken by an editor marker
+    (or by a SoundPlus marker that stays) is reported as a conflict and its existing marker is left where
+    it is. Name, note and colour are all compared. Counts come from reading the markers back, and
+    `complete` is false while any conflict or failure remains, so the caller retries."""
     _, _, timeline, identity = same_target(request["target"])
     response.update(identity)
     wanted = {str(m["id"]): m for m in request.get("markers", [])}
     require(len(wanted) <= 2048, "Too many SoundPlus markers")
+    for want in wanted.values():
+        require(_marker_fields(want)[2] in MARKER_COLORS, "Unsupported Resolve marker colour")
     existing = timeline.GetMarkers() or {}
-    owned = {info.get("customData", "")[len("soundplus:"):]: (frame, info)
+    owned = {str(info.get("customData", ""))[len("soundplus:"):]: (int(frame), info)
              for frame, info in existing.items() if str(info.get("customData", "")).startswith("soundplus:")}
-    added = moved = removed = 0
-    for spot_id, (frame, info) in owned.items():
-        want = wanted.get(spot_id)
-        if want is None or int(want["frame"]) != int(frame) or want.get("name", "") != info.get("name", ""):
-            require(timeline.DeleteMarkerByCustomData("soundplus:" + spot_id), "Resolve kept a stale SoundPlus marker")
-            if want is None:
-                removed += 1
-            else:
-                moved += 1
-    current = timeline.GetMarkers() or {}
-    for spot_id, want in wanted.items():
-        frame = int(want["frame"])
-        if spot_id in owned and int(owned[spot_id][0]) == frame and want.get("name", "") == owned[spot_id][1].get("name", ""):
+    editor = {int(frame): info for frame, info in existing.items()
+              if not str(info.get("customData", "")).startswith("soundplus:")}
+    unchanged = {i for i, (frame, info) in owned.items()
+                 if i in wanted and int(wanted[i]["frame"]) == frame and _marker_fields(wanted[i]) == _info_fields(info)}
+    order = sorted(wanted.items(), key=lambda kv: (int(kv[1]["frame"]), kv[0]))
+    stay = set(unchanged)
+    while True:  # Owned markers that cannot move stay put, which may block other destinations.
+        reserved = set(editor) | {owned[i][0] for i in stay}
+        claimed, plan, conflicts = set(), {}, []
+        for spot_id, want in order:
+            if spot_id in unchanged:
+                continue
+            frame = int(want["frame"])
+            if frame in reserved or frame in claimed:
+                conflicts.append({"id": spot_id, "frame": frame,
+                                  "reason": "editor marker" if frame in editor else "another SoundPlus marker"})
+                continue
+            claimed.add(frame)
+            plan[spot_id] = want
+        grown = unchanged | {c["id"] for c in conflicts if c["id"] in owned}
+        if grown == stay:
+            break
+        stay = grown
+    remove = [i for i in owned if i not in wanted]
+    failures = []
+    for spot_id in remove + [i for i in plan if i in owned]:
+        if not timeline.DeleteMarkerByCustomData("soundplus:" + spot_id):
+            failures.append({"id": spot_id, "reason": "Resolve kept a stale SoundPlus marker"})
+    for spot_id, want in plan.items():
+        name, note, color = _marker_fields(want)
+        if timeline.AddMarker(int(want["frame"]), color, name, note, 1, "soundplus:" + spot_id):
             continue
-        if frame in current:  # Never overwrite an editor marker at the same frame.
+        failures.append({"id": spot_id, "frame": int(want["frame"]), "reason": "Resolve rejected the marker"})
+        if spot_id in owned:  # Put the previous marker back rather than lose it.
+            frame, info = owned[spot_id]
+            timeline.AddMarker(frame, info.get("color", "Sand"), info.get("name", ""), info.get("note", ""),
+                               int(info.get("duration", 1) or 1), "soundplus:" + spot_id)
+    after = timeline.GetMarkers() or {}
+    present = {str(info.get("customData", "")): (int(frame), info) for frame, info in after.items()}
+    added = moved = updated = removed = 0
+    for spot_id, want in plan.items():
+        hit = present.get("soundplus:" + spot_id)
+        if not hit or hit[0] != int(want["frame"]) or _info_fields(hit[1]) != _marker_fields(want):
+            if not any(f["id"] == spot_id for f in failures):
+                failures.append({"id": spot_id, "frame": int(want["frame"]), "reason": "Not found on read-back"})
             continue
-        color = want.get("color", "Sand")
-        require(color in MARKER_COLORS, "Unsupported Resolve marker colour")
-        require(timeline.AddMarker(frame, color, str(want.get("name", ""))[:128] or "SoundPlus spot",
-                                   str(want.get("note", ""))[:512], 1, "soundplus:" + spot_id),
-                "Resolve rejected a SoundPlus marker")
         if spot_id not in owned:
             added += 1
-    after = {info.get("customData", "") for info in (timeline.GetMarkers() or {}).values()}
-    missing = [i for i in wanted if "soundplus:" + i not in after]
-    response.update({"ok": True, "added": added, "moved": moved, "removed": removed, "skipped": len(missing)})
+        elif owned[spot_id][0] != hit[0]:
+            moved += 1
+        else:
+            updated += 1
+    for spot_id in remove:
+        if "soundplus:" + spot_id in present:
+            failures.append({"id": spot_id, "reason": "Still present on read-back"})
+        else:
+            removed += 1
+    for frame, info in editor.items():
+        hit = after.get(frame)
+        if not hit or str(hit.get("customData", "")) != str(info.get("customData", "")):
+            failures.append({"frame": frame, "reason": "Editor marker changed during sync"})
+    response.update({"ok": True, "added": added, "moved": moved, "updated": updated, "removed": removed,
+                     "unchanged": len(unchanged), "skipped": len(conflicts) + len(failures),
+                     "conflicts": conflicts, "failed": failures, "complete": not conflicts and not failures})
+
+
+SIGNATURE_SETTINGS = ("timelineResolutionWidth", "timelineResolutionHeight", "timelineFrameRate",
+                      "timelineOutputResolutionWidth", "timelineOutputResolutionHeight")
+SIGNATURE_COVERS = ("project and timeline identity", "items, positions, source offsets and media",
+                    "track and clip enable", "transform, crop, composite, opacity and retime properties",
+                    "grade version, node count and node LUTs", "Fusion composition count",
+                    "timeline resolution and frame rate")
+SIGNATURE_MISSES = ("grade node parameter values", "Fusion composition contents", "effect/plugin parameters",
+                    "media replaced on disk under the same media ID")
+
+
+def _maybe(target, name, *args):
+    method = getattr(target, name, None)
+    if not callable(method):
+        return None
+    try:
+        return method(*args)
+    except Exception:
+        return None
 
 
 def timeline_signature(request, response):
-    """A hash of every timeline item (all track kinds) overlapping [markIn, markOut]: changes when the
-    edit inside the range changes, so a cached picture proxy can be detected as stale."""
-    _, _, timeline, identity = connect()
+    """A hash of what renders in [markIn, markOut] of the LINKED project/timeline (refused if another one
+    is active): the edit plus the picture-affecting settings Resolve exposes to scripts. `covers` and
+    `misses` say what it can and cannot detect, so a cached picture proxy can be detected as stale."""
+    _, _, timeline, identity = same_target(request["target"])
     response.update(identity)
     first, last = int(request["markIn"]), int(request["markOut"])
-    rows = []
+    tracks, rows = [], []
     for kind in ("video", "audio", "subtitle"):
         for index in range(1, int(timeline.GetTrackCount(kind) or 0) + 1):
+            tracks.append([kind, index, _maybe(timeline, "GetIsTrackEnabled", kind, index)])
             for item in timeline.GetItemListInTrack(kind, index) or []:
                 start, end = int(item.GetStart()), int(item.GetEnd())
                 if end <= first or start > last:
                     continue
                 media = item.GetMediaPoolItem()
-                rows.append([kind, index, start, end, item.GetName() or "",
-                             int(item.GetLeftOffset() or 0) if callable(getattr(item, "GetLeftOffset", None)) else 0,
-                             media.GetMediaId() if media else ""])
-    rows.sort()
-    digest = hashlib.sha256(json.dumps(rows).encode()).hexdigest()
-    response.update({"ok": True, "signature": digest, "items": len(rows)})
+                row = [kind, index, start, end, item.GetName() or "", int(_maybe(item, "GetLeftOffset") or 0),
+                       media.GetMediaId() if media else "", _maybe(item, "GetClipEnabled")]
+                if kind == "video":
+                    nodes = _maybe(item, "GetNumNodes")
+                    nodes = nodes if isinstance(nodes, int) else 0
+                    row += [_maybe(item, "GetProperty"), _maybe(item, "GetCurrentVersion"), nodes,
+                            [_maybe(item, "GetLUT", n) for n in range(1, nodes + 1)],
+                            _maybe(item, "GetFusionCompCount")]
+                rows.append(row)
+    settings = {key: str(_maybe(timeline, "GetSetting", key) or "") for key in SIGNATURE_SETTINGS}
+    payload = {"version": 2, "project": identity["project"], "timeline": identity["timeline"],
+               "settings": settings, "tracks": tracks, "items": sorted(rows, key=lambda r: json.dumps(r, default=str))}
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+    response.update({"ok": True, "signature": digest, "items": len(rows), "covers": list(SIGNATURE_COVERS),
+                     "misses": list(SIGNATURE_MISSES)})
 
 
 def serve():

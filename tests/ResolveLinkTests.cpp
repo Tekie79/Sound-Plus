@@ -4,6 +4,7 @@
 #include "ResolveSession.h"
 #include "ResolveSpots.h"
 #include "ResolveChase.h"
+#include "ResolveLinkController.h"
 #include "TimelineInterchange.h"
 #include <iostream>
 #include <thread>
@@ -260,6 +261,21 @@ void runResolveLinkTests(const juce::File &base, const juce::File &fakeBridge)
         check((bool)session.request(op("ping"), 5000)["pong"], "Idle-stopped session restarts on demand");
         ResolveSession missing(juce::File("/nonexistent/ResolvePython"), fakeBridge);
         check(rejects([&] { missing.request(op("ping"), 1000); }), "Missing Resolve reports clearly");
+    }
+    // Review SP-05: only a complete, read-back-verified marker sync counts as done.
+    {
+        auto reply = [](const char *json) { return juce::JSON::parse(juce::String(json)); };
+        check(sp::ResolveLinkController::markerProblems(reply(R"({"ok":true,"complete":true})")).isEmpty(),
+              "Complete marker sync has no problems");
+        const auto conflict = sp::ResolveLinkController::markerProblems(
+            reply(R"({"ok":true,"complete":false,"conflicts":[{"id":"a","frame":40,"reason":"editor marker"}],"failed":[]})"));
+        check(conflict.contains("1 spot(s) not placed") && conflict.contains("40") && conflict.contains("left in place"),
+              "Conflict is reported with its frame");
+        check(sp::ResolveLinkController::markerProblems(reply(R"({"ok":true,"complete":false,"conflicts":[],"failed":[{"id":"a"}]})"))
+                  .contains("not confirmed"),
+              "Unconfirmed change is reported");
+        check(sp::ResolveLinkController::markerProblems(reply(R"({"ok":true,"added":1})")).isNotEmpty(),
+              "A reply without read-back confirmation is not treated as complete");
     }
     std::cout << "Resolve link (M10): " << checks << " checks passed\n";
 }
