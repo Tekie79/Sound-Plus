@@ -760,8 +760,8 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         commands.push_back({"Resolve: Send playhead to Resolve", [safe, report]
             { if (safe) safe->resolveLink->sendPlayhead(report); }});
         for (bool otio : {false, true})
-            commands.push_back({otio ? juce::String::fromUTF8("Resolve: Export timeline (OTIO)…")
-                                     : juce::String::fromUTF8("Resolve: Export timeline (FCPXML)…"),
+            commands.push_back({otio ? juce::String::fromUTF8("Resolve: Export timeline (OTIO, keeps tracks + spots)…")
+                                     : juce::String::fromUTF8("Resolve: Export timeline (FCPXML, single track)…"),
                 [safe, report, otio] { if (safe) safe->exportResolveTimeline(otio, report); }});
         commands.push_back({"Resolve: Replace last placement with new version", [safe]
             { if (safe) safe->replaceLastPlacement(); }});

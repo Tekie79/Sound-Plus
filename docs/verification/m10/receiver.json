@@ -1,0 +1,307 @@
+{
+ "date": "2026-12-02",
+ "driver": "tests/m10_receiver.py (ResolvePython) + SoundPlusTests --m10-receiver-files/--m10-merge",
+ "findings": [
+  "Resolve's FCPXML import keeps exact clip positions but places non-overlapping connected audio on A1 (lanes, per-lane roles and secondary storylines all tried) and drops gap markers; OTIO keeps tracks and markers.",
+  "MediaPoolItem.ReplaceClip changes every use of a pool item; an unrelated imported timeline changed in the first run. Replace now refuses when the media has more than one use.",
+  "FCPXML clip length is clamped to the real media length (1.000 s file = 23 frames at 23.976); OTIO rounds up (24)."
+ ],
+ "nativeUi": {
+  "23.976": [
+   "Link design to timeline start -> Linked to \"M10 receiver\" at 00:00:00:00",
+   "Import markers as spots -> 3 added; again -> 3 unchanged",
+   "Send playhead -> Resolve playhead at 00:00:00:00",
+   "Saved design spots: Door 96096 (frame 48), Car 192192 (96), Ours 288288 (144)"
+  ]
+ },
+ "projects": {
+  "23.976": "SoundPlus M10 QA 20261202-003831 23.976",
+  "25": "SoundPlus M10 QA 20261202-003831 25",
+  "29.97DF": "SoundPlus M10 QA 20261202-003831 29.97DF"
+ },
+ "resolve": "DaVinci Resolve Studio 21.1.2.10",
+ "results": {
+  "23.976": {
+   "import fcpxml": {
+    "detail": "items (track, offset, length, status) [(1, 24, 23, 'Online'), (1, 72, 47, 'Online')]; markers 0",
+    "ok": true
+   },
+   "import otio": {
+    "detail": "items (track, offset, length, status) [(1, 24, 24, 'Online'), (2, 72, 48, 'Online')]; markers 2",
+    "ok": true
+   },
+   "markers\u2192spots": {
+    "detail": "3 added / then 3 unchanged",
+    "ok": true
+   },
+   "place unique media": {
+    "detail": "",
+    "ok": true
+   },
+   "playhead.set +100": {
+    "detail": "00:00:04:04",
+    "ok": true
+   },
+   "playhead.set +17982": {
+    "detail": "00:12:29:06",
+    "ok": true
+   },
+   "playhead.set +1800": {
+    "detail": "00:01:15:00",
+    "ok": true
+   },
+   "reopen fcpxml": {
+    "detail": [
+     [
+      1,
+      24,
+      "door.wav"
+     ],
+     [
+      1,
+      72,
+      "car.wav"
+     ]
+    ],
+    "ok": true
+   },
+   "reopen fcpxml untouched by replace": {
+    "detail": "",
+    "ok": true
+   },
+   "reopen markers": {
+    "detail": "3 markers",
+    "ok": true
+   },
+   "reopen otio": {
+    "detail": [
+     [
+      1,
+      24,
+      "door.wav"
+     ],
+     [
+      2,
+      72,
+      "car.wav"
+     ]
+    ],
+    "ok": true
+   },
+   "reopen otio untouched by replace": {
+    "detail": "",
+    "ok": true
+   },
+   "reopen replaced version": {
+    "detail": [
+     "door_v002.wav"
+    ],
+    "ok": true
+   },
+   "replace": {
+    "detail": "door_place.wav \u2192 door_v002.wav, start +24 track 1",
+    "ok": true
+   },
+   "replace refuses shared media": {
+    "detail": "This media is used 2 times in the project; replacing it would change every use. Duplicate ",
+    "ok": true
+   },
+   "setup": {
+    "detail": "SoundPlus M10 QA 20261202-003831 23.976: rate 23.976, DF 0",
+    "ok": true
+   },
+   "timeline.read": {
+    "detail": "24000/1001 DF=False start 00:00:00:00 markers 3",
+    "ok": true
+   }
+  },
+  "25": {
+   "import fcpxml": {
+    "detail": "items (track, offset, length, status) [(1, 24, 25, 'Online'), (1, 72, 50, 'Online')]; markers 0",
+    "ok": true
+   },
+   "import otio": {
+    "detail": "items (track, offset, length, status) [(1, 24, 25, 'Online'), (2, 72, 50, 'Online')]; markers 2",
+    "ok": true
+   },
+   "markers\u2192spots": {
+    "detail": "3 added / then 3 unchanged",
+    "ok": true
+   },
+   "place unique media": {
+    "detail": "",
+    "ok": true
+   },
+   "playhead.set +100": {
+    "detail": "00:00:04:00",
+    "ok": true
+   },
+   "playhead.set +17982": {
+    "detail": "00:11:59:07",
+    "ok": true
+   },
+   "playhead.set +1800": {
+    "detail": "00:01:12:00",
+    "ok": true
+   },
+   "reopen fcpxml": {
+    "detail": [
+     [
+      1,
+      24,
+      "door.wav"
+     ],
+     [
+      1,
+      72,
+      "car.wav"
+     ]
+    ],
+    "ok": true
+   },
+   "reopen fcpxml untouched by replace": {
+    "detail": "",
+    "ok": true
+   },
+   "reopen markers": {
+    "detail": "3 markers",
+    "ok": true
+   },
+   "reopen otio": {
+    "detail": [
+     [
+      1,
+      24,
+      "door.wav"
+     ],
+     [
+      2,
+      72,
+      "car.wav"
+     ]
+    ],
+    "ok": true
+   },
+   "reopen otio untouched by replace": {
+    "detail": "",
+    "ok": true
+   },
+   "reopen replaced version": {
+    "detail": [
+     "door_v002.wav"
+    ],
+    "ok": true
+   },
+   "replace": {
+    "detail": "door_place.wav \u2192 door_v002.wav, start +24 track 1",
+    "ok": true
+   },
+   "replace refuses shared media": {
+    "detail": "This media is used 2 times in the project; replacing it would change every use. Duplicate ",
+    "ok": true
+   },
+   "setup": {
+    "detail": "SoundPlus M10 QA 20261202-003831 25: rate 25.0, DF 0",
+    "ok": true
+   },
+   "timeline.read": {
+    "detail": "25/1 DF=False start 00:00:00:00 markers 3",
+    "ok": true
+   }
+  },
+  "29.97DF": {
+   "import fcpxml": {
+    "detail": "items (track, offset, length, status) [(1, 24, 29, 'Online'), (1, 72, 59, 'Online')]; markers 0",
+    "ok": true
+   },
+   "import otio": {
+    "detail": "items (track, offset, length, status) [(1, 24, 30, 'Online'), (2, 72, 60, 'Online')]; markers 2",
+    "ok": true
+   },
+   "markers\u2192spots": {
+    "detail": "3 added / then 3 unchanged",
+    "ok": true
+   },
+   "place unique media": {
+    "detail": "",
+    "ok": true
+   },
+   "playhead.set +100": {
+    "detail": "00:00:03;10",
+    "ok": true
+   },
+   "playhead.set +17982": {
+    "detail": "00:10:00;00",
+    "ok": true
+   },
+   "playhead.set +1800": {
+    "detail": "00:01:00;02",
+    "ok": true
+   },
+   "reopen fcpxml": {
+    "detail": [
+     [
+      1,
+      24,
+      "door.wav"
+     ],
+     [
+      1,
+      72,
+      "car.wav"
+     ]
+    ],
+    "ok": true
+   },
+   "reopen fcpxml untouched by replace": {
+    "detail": "",
+    "ok": true
+   },
+   "reopen markers": {
+    "detail": "3 markers",
+    "ok": true
+   },
+   "reopen otio": {
+    "detail": [
+     [
+      1,
+      24,
+      "door.wav"
+     ],
+     [
+      2,
+      72,
+      "car.wav"
+     ]
+    ],
+    "ok": true
+   },
+   "reopen otio untouched by replace": {
+    "detail": "",
+    "ok": true
+   },
+   "reopen replaced version": {
+    "detail": [
+     "door_v002.wav"
+    ],
+    "ok": true
+   },
+   "replace": {
+    "detail": "door_place.wav \u2192 door_v002.wav, start +24 track 1",
+    "ok": true
+   },
+   "replace refuses shared media": {
+    "detail": "This media is used 2 times in the project; replacing it would change every use. Duplicate ",
+    "ok": true
+   },
+   "setup": {
+    "detail": "SoundPlus M10 QA 20261202-003831 29.97DF: rate 29.97, DF 1",
+    "ok": true
+   },
+   "timeline.read": {
+    "detail": "30000/1001 DF=True start 00:00:00;00 markers 3",
+    "ok": true
+   }
+  }
+ }
+}

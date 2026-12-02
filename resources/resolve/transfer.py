@@ -457,6 +457,25 @@ def find_item(timeline, uid):
     return None, 0
 
 
+def project_of(request):
+    _, project, _, _ = same_target(request["target"])
+    return project
+
+
+def media_uses(project, media_id):
+    """Timeline items (audio and video, every timeline) that reference one media-pool item."""
+    count = 0
+    for t in range(1, int(project.GetTimelineCount() or 0) + 1):
+        timeline = project.GetTimelineByIndex(t)
+        for kind in ("audio", "video"):
+            for index in range(1, int(timeline.GetTrackCount(kind) or 0) + 1):
+                for item in timeline.GetItemListInTrack(kind, index) or []:
+                    media = item.GetMediaPoolItem()
+                    if media and media.GetMediaId() == media_id:
+                        count += 1
+    return count
+
+
 def replace_item(request, response):
     """Versioned replace: point the placed item's media at the new version, keeping position, trims and track."""
     _, _, timeline, identity = same_target(request["target"])
@@ -470,6 +489,11 @@ def replace_item(request, response):
     before = (int(item.GetStart()), int(item.GetEnd()), index)
     media = item.GetMediaPoolItem()
     require(media and callable(getattr(media, "ReplaceClip", None)), "This Resolve cannot replace clip media")
+    # ReplaceClip repoints the media-pool item, i.e. every use of it in the project. Receiver QA found
+    # an unrelated timeline changing too, so replace only when this item is the media's sole use.
+    uses = media_uses(project_of(request), media.GetMediaId())
+    require(uses == 1, f"This media is used {uses} times in the project; replacing it would change every use. "
+                       "Duplicate the clip's media in Resolve or place the new version instead.")
     previous = media.GetClipProperty().get("File Path", "")
     response["replaceAttempted"] = True
     require(media.ReplaceClip(str(path)), "Resolve refused to replace the clip media")

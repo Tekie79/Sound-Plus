@@ -8,7 +8,7 @@ Plan: [POST_PRODUCTION_ROADMAP.md § M10](POST_PRODUCTION_ROADMAP.md#m10--resolv
 		✓  Spots     Link/anchor, marker→spot merge, follow/send playhead, ruler lane
 		✓  Files     FCPXML 1.10 + OTIO writers, OTIO reader, import/export ops
 		✓  Replace   Versioned replace through the transfer pipeline, read-back verified
-		✓  Verify    Targeted suites pass; receiver (mutating) session still open
+		✓  Verify    Targeted suites + receiver sessions at 23.976, 25, 29.97 DF
 ```
 
 ## Implemented
@@ -62,10 +62,17 @@ Plan: [POST_PRODUCTION_ROADMAP.md § M10](POST_PRODUCTION_ROADMAP.md#m10--resolv
 | Automated (Python) | `resolve_transfer_script`: 13 tests, including DF timecode round-trip, `timeline.read`, playhead set and verification, refused-move detection, replace position guard, import name collision, serve id echo |
 | Live, read-only (Resolve Studio 21.1.2.10) | Capability probe recorded. `timeline.read` and `playhead.get` through the C++ session: median 1.4 ms, p95 3.3 ms |
 | Native UI (isolated data, AX) | ⌘K "Link design to timeline start" shows `Linked to "M00 receiver" at 01:00:00:00`; the link is saved in the design. "Follow playhead" starts; on an empty design the playhead stays at 0 (clamped to the design length). Quitting leaves no bridge process |
-| **Not yet run (needs a throwaway Resolve project)** | Mutating receiver steps: add markers, then import as spots; send playhead; import FCPXML and OTIO as a new timeline, then save, quit and reopen with clips online at the expected frames; versioned replace, then save, quit and reopen. Free-Resolve file import is also untested |
+| Receiver, mutating (throwaway projects "SoundPlus M10 QA 20261202-003831 23.976 / 25 / 29.97DF") | All checks pass at every rate: editor markers to spots (3 added, then 3 unchanged); playhead set and read back at +100, +1800 and +17982 frames (DF labels 00:01:00;02 and 00:10:00;00); FCPXML and OTIO imported as new timelines with exact offsets and media online; replace of shared media refused; SoundPlus-style placement replaced (position and track kept). After closing and reopening each project: markers, imported clips and the replaced version persist, and the imported timelines are untouched. [receiver.json](verification/m10/receiver.json) |
+| Native UI on the 23.976 QA timeline | ⌘K Link → `Linked to "M10 receiver" at 00:00:00:00`; Import markers → `3 added`, then `3 unchanged`; Send playhead → `Resolve playhead at 00:00:00:00`; saved spots at the exact 23.976 samples (frame 48 → 96 096) |
+| Restore | Original project, timeline and page reopened (SoundPlus M00 QA … 24 / M00 receiver / Fairlight). The QA projects are kept in the project list. |
+
+## Receiver findings and fixes
+
+- **FCPXML tracks and markers.** Resolve 21.1.2's FCPXML import keeps exact positions but puts non-overlapping connected audio on A1 and drops gap markers. Tried: lanes, per-lane audio roles and per-lane secondary storylines. OTIO keeps both. **Change:** OTIO is labelled as the route that keeps tracks and spots, and FCPXML exports warn when they have more than one track or any spots.
+- **Replace scope (bug found and fixed).** `MediaPoolItem.ReplaceClip` repoints every use of the pool item, and in the first run an unrelated imported timeline changed too. **Fix:** replace counts every use of the media across all timelines in the project and refuses unless the target item is the only use. A regression test covers it.
+- **Lengths.** The FCPXML importer clamps clip length to the media (a 1.000 s file is 23 frames at 23.976); OTIO rounds up to 24. Positions are identical.
 
 ## Open
 
-- [ ] Receiver session in a throwaway Resolve project (the steps above), at 23.976, 25 and 29.97 DF.
-- [ ] Confirm Resolve accepts FCPXML audio durations in sample units. If it doesn't, snap durations to frames.
-- [ ] Optional "adopt markers": stamp `soundplus:` custom data onto editor markers, so moves keep identity even without custom data. This mutates Resolve, so it would be opt-in.
+- [ ] Free-Resolve FCPXML/OTIO import (File ▸ Import ▸ Timeline) on a machine with free Resolve.
+- [ ] Optional "adopt markers": stamp `soundplus:` custom data onto editor markers, so identity survives moves. This mutates Resolve, so it would be opt-in.

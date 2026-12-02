@@ -233,3 +233,49 @@ void runResolveLiveReadOnly(const juce::File &script)
               << " fps, start " << link.startTimecode << ", markers " << read["markers"].size()
               << "; playhead.get median " << ms[25] << " ms, p95 " << ms[47] << " ms\n";
 }
+
+// Receiver QA helpers (manual; used by tests/m10_receiver.py against a throwaway Resolve project).
+// Writes SoundPlus's own FCPXML and OTIO for two clips + two spots on the given clock.
+void writeM10ReceiverFiles(const juce::File &out, int64_t num, int64_t den, bool drop, int64_t start,
+                           const juce::File &a, const juce::File &b)
+{
+    sp::InterchangeTimeline t;
+    t.name = "SoundPlus M10 interchange";
+    t.rateNum = num;
+    t.rateDen = den;
+    t.dropFrame = drop;
+    t.startFrame = start;
+    t.clips.push_back({a, "Door hit", 0, 48000, 48000, 2, start + 24, 1});
+    t.clips.push_back({b, "Car pass", 4800, 96000, 48000, 2, start + 72, 2});
+    t.markers.push_back({start + 12, "Spot A", "from SoundPlus", "s-a"});
+    t.markers.push_back({start + 60, "Spot B", "", "s-b"});
+    out.createDirectory();
+    out.getChildFile("m10.fcpxml").replaceWithText(sp::writeFcpxml(t));
+    out.getChildFile("m10.otio").replaceWithText(sp::writeOtio(t));
+    std::cout << "wrote " << out.getFullPathName() << "\n";
+}
+// Merges a real `timeline.read` response into spots twice (idempotence) and prints the result.
+void mergeM10Read(const juce::File &readJson)
+{
+    auto read = juce::JSON::parse(readJson);
+    auto link = sp::resolveLinkFromTimeline(read);
+    std::vector<sp::DesignSpot> spots;
+    auto markers = sp::resolveMarkersFromJson(read["markers"]);
+    auto first = sp::mergeResolveMarkers(spots, markers, link, 48000);
+    auto second = sp::mergeResolveMarkers(spots, markers, link, 48000);
+    auto out = juce::var(new juce::DynamicObject());
+    out.getDynamicObject()->setProperty("first", first.summary());
+    out.getDynamicObject()->setProperty("second", second.summary());
+    juce::Array<juce::var> list;
+    for (auto &s : spots)
+    {
+        auto v = juce::var(new juce::DynamicObject());
+        v.getDynamicObject()->setProperty("name", s.name);
+        v.getDynamicObject()->setProperty("sample", (juce::int64)s.frame);
+        v.getDynamicObject()->setProperty("resolveFrame", (juce::int64)s.resolveFrame);
+        v.getDynamicObject()->setProperty("backToFrame", (juce::int64)sp::sampleToResolveFrame(link, s.frame, 48000));
+        list.add(v);
+    }
+    out.getDynamicObject()->setProperty("spots", list);
+    std::cout << juce::JSON::toString(out, true) << "\n";
+}

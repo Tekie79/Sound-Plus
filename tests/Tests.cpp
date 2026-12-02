@@ -116,6 +116,8 @@ void runMixerGraphTests(const juce::File &);
 void runPostAuditTests(const juce::File &);
 void runResolveLinkTests(const juce::File &, const juce::File &);
 void runResolveLiveReadOnly(const juce::File &);
+void writeM10ReceiverFiles(const juce::File &, int64_t, int64_t, bool, int64_t, const juce::File &, const juce::File &);
+void mergeM10Read(const juce::File &);
 void runAudioTransformTest(const juce::File &);
 void runRefinementTests(const juce::File &);
 void runMixerStemTests(const juce::File &);
@@ -161,6 +163,19 @@ int main(int argc, char **argv)
         if (argc >= 3 && juce::String(argv[1]) == "--mixer-stems")
         {
             runMixerStemTests(juce::File(argv[2]));
+            return 0;
+        }
+        if (argc >= 9 && juce::String(argv[1]) == "--m10-receiver-files")
+        {
+            juce::ScopedJuceInitialiser_GUI gui;
+            writeM10ReceiverFiles(juce::File(argv[2]), juce::String(argv[3]).getLargeIntValue(),
+                                  juce::String(argv[4]).getLargeIntValue(), juce::String(argv[5]) == "1",
+                                  juce::String(argv[6]).getLargeIntValue(), juce::File(argv[7]), juce::File(argv[8]));
+            return 0;
+        }
+        if (argc >= 3 && juce::String(argv[1]) == "--m10-merge")
+        {
+            mergeM10Read(juce::File(argv[2]));
             return 0;
         }
         if (argc >= 3 && juce::String(argv[1]) == "--resolve-live-readonly")

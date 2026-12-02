@@ -106,12 +106,22 @@ class ResolveLinkController final : private juce::Timer
             juce::TemporaryFile staging(target);
             if (!staging.getFile().replaceWithText(text) || !staging.overwriteTargetFileWithTemporary())
                 throw std::runtime_error("Cannot write the timeline file");
+            // Receiver finding (Resolve Studio 21.1.2): its FCPXML import keeps exact positions but puts
+            // non-overlapping connected audio on A1 and drops markers. OTIO keeps both.
+            int lanes = 0;
+            for (const auto &c : timeline.clips)
+                lanes = std::max(lanes, c.lane);
+            const auto caveat = !otio && (lanes > 1 || !timeline.markers.empty())
+                                    ? juce::String(" Note: Resolve's FCPXML import places these clips on A1 and "
+                                                   "ignores spots; use OTIO to keep tracks and spots.")
+                                    : juce::String();
             done("Exported " + juce::String((int)timeline.clips.size()) + " clips and " +
                      juce::String((int)timeline.markers.size()) + " spots to " + target.getFileName() +
                      (skipped.isEmpty() ? juce::String()
                                         : " (" + juce::String(skipped.size()) +
                                               " clips need rendering and were skipped: " +
-                                              skipped.joinIntoString(", ").substring(0, 120) + ")"),
+                                              skipped.joinIntoString(", ").substring(0, 120) + ")") +
+                     caveat,
                  true);
         }
         catch (const std::exception &e)

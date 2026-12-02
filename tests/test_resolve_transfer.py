@@ -194,19 +194,49 @@ class BridgeV2Tests(unittest.TestCase):
             timeline = Mock()
             timeline.GetTrackCount.return_value = 1
             timeline.GetItemListInTrack.return_value = [item]
+            media.GetMediaId.return_value = "m1"
+            project = Mock()
+            project.GetTimelineCount.return_value = 1
+            project.GetTimelineByIndex.return_value = timeline
+            timeline.GetTrackCount.side_effect = lambda kind: 1 if kind == "audio" else 0
             response = {}
-            with patch.object(bridge, "same_target", return_value=(None, None, timeline, self.identity)):
+            with patch.object(bridge, "same_target", return_value=(None, project, timeline, self.identity)):
                 bridge.replace_item({"target": self.identity, "item": "item-1", "path": str(new), "sha256": digest},
                                     response)
             self.assertTrue(response["ok"])
             self.assertEqual(response["previousPath"], "/old/v001.wav")
             item.GetEnd.return_value = 86580  # Resolve shortened the item: must not be reported as success.
             paths["File Path"] = "/old/v001.wav"
-            with patch.object(bridge, "same_target", return_value=(None, None, timeline, self.identity)):
+            with patch.object(bridge, "same_target", return_value=(None, project, timeline, self.identity)):
                 with self.assertRaisesRegex(RuntimeError, "position, length or track"):
                     item.GetEnd.side_effect = [86600, 86580]
                     bridge.replace_item({"target": self.identity, "item": "item-1", "path": str(new),
                                          "sha256": digest}, {})
+
+    def test_replace_refuses_shared_media(self):
+        with tempfile.TemporaryDirectory() as folder:
+            new = Path(folder) / "v2.wav"
+            new.write_bytes(b"v2")
+            media = Mock()
+            media.GetMediaId.return_value = "shared"
+            items = []
+            for uid in ("a", "b"):  # The same media used twice (e.g. two imported timelines).
+                item = Mock()
+                item.GetUniqueId.return_value = uid
+                item.GetStart.return_value, item.GetEnd.return_value = 10, 20
+                item.GetMediaPoolItem.return_value = media
+                items.append(item)
+            timeline = Mock()
+            timeline.GetTrackCount.side_effect = lambda kind: 1 if kind == "audio" else 0
+            timeline.GetItemListInTrack.return_value = items
+            project = Mock()
+            project.GetTimelineCount.return_value = 1
+            project.GetTimelineByIndex.return_value = timeline
+            with patch.object(bridge, "same_target", return_value=(None, project, timeline, self.identity)):
+                with self.assertRaisesRegex(RuntimeError, "used 2 times"):
+                    bridge.replace_item({"target": self.identity, "item": "a", "path": str(new),
+                                         "sha256": hashlib.sha256(b"v2").hexdigest()}, {})
+            media.ReplaceClip.assert_not_called()
 
     def test_import_refuses_name_collision(self):
         with tempfile.TemporaryDirectory() as folder:
