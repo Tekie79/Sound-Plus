@@ -364,6 +364,12 @@ class ResolveLinkController final : private juce::Timer
                                 const auto problems = markerProblems(pushed);
                                 if (problems.isEmpty())
                                     lastPushedSpotsHash = pushHash;
+                                conflictedSpots.clear();
+                                for (const char *key : {"conflicts", "failed"})
+                                    if (auto *list = pushed[key].getArray())
+                                        for (auto &c : *list)
+                                            if (c["id"].toString().isNotEmpty())
+                                                conflictedSpots.insert(c["id"].toString());
                                 if (problems != lastMarkerProblems && onSyncMessage)
                                     onSyncMessage(problems.isEmpty() ? juce::String("Resolve markers in sync")
                                                                      : "Resolve markers: " + problems + ". Retrying.");
@@ -373,7 +379,7 @@ class ResolveLinkController final : private juce::Timer
                                 read["timeline"].toString() != session.document.resolveLink->timeline)
                                 return;
                             const auto hash = juce::String(juce::JSON::toString(read["markers"]).hashCode64());
-                            if (hash == lastMarkersHash)
+                            if (hash == lastMarkersHash && conflictedSpots.empty())
                                 return;
                             lastMarkersHash = hash;
                             SpotMergeReport report;
@@ -381,6 +387,7 @@ class ResolveLinkController final : private juce::Timer
                             auto spots = session.document.spots;
                             report = mergeResolveMarkers(spots, markers, *session.document.resolveLink,
                                                          session.document.sampleRate);
+                            keepConflictedSpots(spots, session.document.spots, conflictedSpots);
                             if (spots != session.document.spots)
                             {
                                 session.editMetadata("Sync Resolve markers", [&](auto &d) { d.spots = spots; });
@@ -392,6 +399,7 @@ class ResolveLinkController final : private juce::Timer
         }
     }
     juce::String lastMarkerProblems;
+    std::set<juce::String> conflictedSpots;
     void observe(const ResolveLink &link, int64_t frame, double nowMs)
     {
         const bool playing = session.ownsPlayback();

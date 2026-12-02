@@ -198,6 +198,21 @@ void runDesignToolSafetyTests(const juce::File &root)
               "Doppler at the frame limit accepted");
         check(throwsContaining([&] { estimateTool("time-stretch", {{"factor", 4}}, 600000000, 2, 192000); }, "longer than"),
               "Stretch beyond the frame range refused");
+        // Found in the native run (UT-REV-04): a 10-min ×32 bed renders fine but can never be placed in a
+        // 1-hour design. It is refused before any work, naming the repeats that fit.
+        check(throwsContaining([&] { checkDesignFit(e, 48000, 48000, 0); }, "at most 6 repeats"),
+              "Loop past the 1-hour design limit refused up front");
+        auto six = estimateTool("loop", {{"crossfade", 0.01}, {"repeats", 6}}, 600 * 48000, 2, 48000);
+        checkDesignFit(six, 48000, 48000, 0);
+        auto hi = estimateTool("loop", {{"crossfade", 0.01}, {"repeats", 6}}, 600 * 192000, 2, 192000);
+        checkDesignFit(hi, 192000, 48000, 0); // 192 kHz source in a 48 kHz design: same duration fits.
+        check(throwsContaining([&] { checkDesignFit(six, 48000, 48000, 48000); }, "at most 5 repeats"),
+              "Placement counts toward the limit");
+        check(throwsContaining([&] { checkDesignFit(estimateTool("time-stretch", {{"factor", 4}}, 600 * 48000, 2, 48000),
+                                                    48000, 48000, 1300LL * 48000); },
+                               "1-hour limit"),
+              "Any tool past the limit is refused");
+        ++checks;
         // Shared memory budget across simultaneous jobs.
         {
             const auto base = ToolMemoryReservation::reserved();

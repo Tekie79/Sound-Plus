@@ -61,6 +61,11 @@ class DesignToolController
             prompt->addTextEditor(p.key, juce::String(p.value), p.label);
         prompt->addButton("Render", 1, juce::KeyPress(juce::KeyPress::returnKey));
         prompt->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+        // Typing replaces a value straight away: every field selects its text on focus, and the first
+        // field has focus when the prompt opens (Tab moves to the next one).
+        for (auto &p : tool.params)
+            if (auto *editor = prompt->getTextEditor(p.key))
+                editor->setSelectAllWhenFocused(true);
         auto flag = alive;
         prompt->enterModalState(true, juce::ModalCallbackFunction::create([this, flag, tool, prompt, done](int ok)
         {
@@ -77,6 +82,8 @@ class DesignToolController
             }
             run(tool, values, done);
         }), true);
+        if (auto *first = prompt->getTextEditor(tool.params.front().key))
+            first->grabKeyboardFocus();
     }
     void run(const Tool &tool, std::map<juce::String, double> values, Done done)
     {
@@ -102,6 +109,12 @@ class DesignToolController
             const auto estimate = estimateTool(tool.id, values, frames, std::max(1, a.channels),
                                                a.sampleRate > 0 ? a.sampleRate : session.document.sampleRate,
                                                second, secondChannels);
+            // Refuse before rendering when the result could never be placed in the design.
+            const auto offset = tool.id == "reverse-reverb"
+                                    ? -(int64_t)std::llround(values["decay"] * session.document.sampleRate)
+                                    : 0;
+            checkDesignFit(estimate, a.sampleRate > 0 ? a.sampleRate : session.document.sampleRate,
+                           session.document.sampleRate, clips[0].layer.placement + offset);
             reservation = std::make_shared<ToolMemoryReservation>(estimate.bytes);
             if (!reservation->ok())
                 return done(tool.name + " needs about " + juce::File::descriptionOfSizeInBytes(estimate.bytes) +

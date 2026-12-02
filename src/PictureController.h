@@ -163,7 +163,9 @@ class PictureController final : private juce::Timer
                             return;
                         if (error.isNotEmpty())
                             return done("Proxy render failed: " + error +
-                                            ((bool)r["settingsRestored"] ? "" : " (check Resolve render settings)"),
+                                            (!(bool)r["renderAttempted"] || (bool)r["settingsRestored"]
+                                                 ? ""
+                                                 : " (check Resolve render settings)"),
                                         false);
                         attachProxy(file, first, last, signature, document, link, done);
                     });

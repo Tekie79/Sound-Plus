@@ -35,6 +35,11 @@ constexpr int64_t maxToolFrames = 2147483647; // Signed 32-bit frame range of th
 // Throws when output or intermediate frames exceed maxToolFrames or arithmetic would overflow.
 ToolEstimate estimateTool(const juce::String &tool, const std::map<juce::String, double> &params, int64_t frames,
                           int channels, double rate, int64_t secondFrames = 0, int secondChannels = 0);
+// Designs are at most one hour long (validateDesign). Throws before any work when the result, placed at
+// `placement` (design samples), would end past that limit; for loops the message names the most repeats
+// that fit.
+constexpr double maxDesignSeconds = 3600;
+void checkDesignFit(const ToolEstimate &, double sourceRate, double designRate, int64_t placement);
 // Shared budget for all running design-tool jobs: a quarter of physical memory, 512 MiB … 4 GiB.
 int64_t toolMemoryBudget();
 // Process-wide reservation against the budget. `ok()` is false when the job would exceed the budget

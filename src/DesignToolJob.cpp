@@ -186,6 +186,30 @@ ToolEstimate estimateTool(const juce::String &tool, const std::map<juce::String,
     return e;
 }
 
+void checkDesignFit(const ToolEstimate &e, double sourceRate, double designRate, int64_t placement)
+{
+    if (sourceRate <= 0 || designRate <= 0)
+        throw refuse("Unknown sample rate");
+    const double limit = designRate * maxDesignSeconds;
+    const double length = std::ceil((double)e.frames * designRate / sourceRate);
+    if ((double)std::max<int64_t>(0, placement) + length <= limit)
+        return;
+    auto clock = [](double seconds)
+    {
+        const auto s = (int64_t)std::ceil(seconds);
+        return juce::String(s / 3600) + ":" + juce::String((s / 60) % 60).paddedLeft('0', 2) + ":" +
+               juce::String(s % 60).paddedLeft('0', 2);
+    };
+    juce::String hint = "; shorten the clip or reduce the length";
+    if (e.repeats > 1)
+    {
+        const double cycle = std::ceil((double)(e.frames / e.repeats) * designRate / sourceRate);
+        const auto fit = (int64_t)std::floor((limit - (double)std::max<int64_t>(0, placement)) / cycle);
+        hint = fit >= 1 ? "; at most " + juce::String(fit) + " repeats fit here" : "; move the clip earlier";
+    }
+    throw refuse("The result would end at " + clock(((double)placement + length) / designRate) +
+                 ", past the design's 1-hour limit" + hint);
+}
 int64_t toolMemoryBudget()
 {
     const int64_t mib = 1024 * 1024;

@@ -275,6 +275,23 @@ class BridgeV2Tests(unittest.TestCase):
             settings = project.SetRenderSettings.call_args.args[0]
             self.assertEqual((settings["MarkIn"], settings["MarkOut"], settings["SelectAllFrames"]), (86400, 86640, False))
 
+    def test_render_proxy_returns_to_the_editors_page(self):
+        # Found live (UT-REV-02): rendering leaves Resolve on Deliver, which blocks every later sync call.
+        with tempfile.TemporaryDirectory() as folder:
+            project, timeline = self.render_project(folder=folder)
+            resolve = Mock()
+            pages = ["edit"]
+            resolve.GetCurrentPage.side_effect = lambda: pages[-1]
+            resolve.OpenPage.side_effect = lambda page: pages.append(page) or True
+            write = project.StartRendering.side_effect
+            project.StartRendering.side_effect = lambda *a: pages.append("deliver") or write(*a)
+            response = {}
+            with patch.object(bridge, "same_target", return_value=(resolve, project, timeline, self.identity)):
+                bridge.render_proxy({"target": self.identity, "markIn": 86400, "markOut": 86500, "folder": folder,
+                                     "name": "proxy"}, response)
+            self.assertEqual(pages[-1], "edit")
+            self.assertTrue(response["pageRestored"])
+
     def test_render_proxy_failure_still_restores(self):
         with tempfile.TemporaryDirectory() as folder:
             project, timeline = self.render_project(status="Failed", write=False, folder=folder)

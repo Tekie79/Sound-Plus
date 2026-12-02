@@ -1,6 +1,6 @@
 # Fixes for the independent review of 15500f5
 
-Source review: [INDEPENDENT_ENGINEERING_REVIEW_15500f5.md](reviews/INDEPENDENT_ENGINEERING_REVIEW_15500f5.md). Baseline `2d408b8`. Human and receiver checks: [USER_TEST_REGISTER.md](USER_TEST_REGISTER.md) (UT-REV-01…04).
+Source review: [INDEPENDENT_ENGINEERING_REVIEW_15500f5.md](reviews/INDEPENDENT_ENGINEERING_REVIEW_15500f5.md). Baseline `2d408b8`. Human and receiver checks: [USER_TEST_REGISTER.md](USER_TEST_REGISTER.md) (UT-REV-01…04, all passed live on 2026-12-02; see Live retest).
 
 ```text
 		✓  Review      Confirm SP-01..06 against current source
@@ -33,6 +33,29 @@ Also from the review's release notes:
 | Automated, changed areas | design_tool_safety (41 checks), design_tools, acoustic_features, library_intelligence, resolve_link, resolve_transfer_script (25 tests), picture_reference, designer_session: **8/8 pass** |
 | Automated, adjacent suites | catalog_metadata, library_collections, pool_corrections, source_pools, library_playback_search, take_integrity, recorded_takes, library_stability, designer_view_commands, library_and_audio, library_selection_audition, library_semantic_integrity, library_similar_integrity, designer_transport, designer_canvas, designer_workflow, designer_fades, hosted_touch_session: **18/18 pass** |
 | Not run | Full 73-suite gate (per standing instruction: changed areas only) |
-| Native UI | Not exercised for these fixes. The controller glue (background thread → `placeToolRender`) is covered at the session boundary only. Registered as UT-REV-01 |
-| Live Resolve | Not run. Bridge behaviour verified against simulated receivers only. Registered as UT-REV-02/03 |
-| Memory and long clips | Limits proven arithmetically. No large real job run. Registered as UT-REV-04 |
+| Native UI, live Resolve, large jobs | See Live retest below |
+
+## Live retest (UT-REV-01…04), 2026-12-02
+
+Native runs used the Release app with `--data-dir` QA folders and `--disable-ai`. Resolve Studio 21.1.2.10 ran in throwaway projects; afterwards Resolve was returned to its prior state (Untitled Project, Media page, then quit, as before the run) and the QA projects were deleted. Renders written to the default `~/Music/SoundPlus/Renders/Design Tools` (6.4 GB, created by this run) were removed.
+
+| Check | Result |
+|---|---|
+| UT-REV-01 design tools in the app | "Design: Pitch shift…" inserted the render and muted the source as one edit (revision 2→3), with provenance v2 listing the verified inode. One Undo restored one audible clip; one Redo reapplied it. Overwriting the source in place (same inode and size, new mtime) → "Source changed on disk … the clip was not changed", design revision and Design Tools file count unchanged. Moving the source away → "Source missing …", nothing changed |
+| UT-REV-04 large jobs | 192 kHz 10-min stereo ×6 → `RF64`, 5,529,508,624 bytes, 691,188,480 frames (3599.94 s per Core Audio). Every cycle start and the tail are bit-identical to the cycle. Peak app RSS 1.93 GB (input 0.92 GB + one cycle 0.92 GB), not the 5.5 GB output. One Undo restored. 192 kHz ×32 → refused before work (frame range). 48 kHz ×32 → refused up front: "would end at 5:20:00, past the design's 1-hour limit; at most 6 repeats fit here" (no memory growth, no file) |
+| UT-REV-02 proxy check | Check: match. V1 disabled: stale. Re-render (V1 off): new proxy, Resolve returned to Edit, check matches. V1 re-enabled: stale. Render again: the first cached proxy reused (cache folder named `<projectId>-<timelineId>`). Twin project with an identically named "REV sync" timeline and the same media: check and render both refused, no proxy created or reused. Each reply lists what cannot be detected |
+| UT-REV-03 marker sync | 20 detected spots published as owned markers; editor marker at 60 untouched. Editor marker added at 35, then re-link at +20: 19 owned markers moved, the spot destined for 35 kept its old marker at 15, and the editor marker stayed. "1 spot(s) not placed: frame occupied in Resolve (35) … Retrying." showed on all 12 one-second polls, and the spot kept its SoundPlus position. When the editor removed the marker at 35, the spot was placed at 35. Bridge against live Resolve: add, occupied destination (both kept, `complete=false`), note+colour change persisted (`updated=1`), free move, removal and another-timeline signature refusal: 6/6 pass |
+
+### Found and fixed during the live retest
+
+| Finding | Fix | Regression |
+|---|---|---|
+| Design-tool prompts opened with no field focused, so typing was ignored until a field was clicked | First field focused; every field selects its text on focus | Native run (values 0.01 / 32 / 6 reached the tool) |
+| A 10-min ×32 loop rendered 7.4 GB for minutes, then could never be placed: designs are at most 1 hour ("Invalid design timing") | `checkDesignFit` refuses before any work and names the repeat count that fits; counts placement and the reverse-reverb offset | `design_tool_safety` (+4 checks) and native refusal |
+| `render.proxy` left Resolve on the Deliver page; every later sync and check then failed with "Open the Resolve Edit, Cut or Fairlight page" | The bridge reopens the page the editor was on (`pageRestored`) | `resolve_transfer_script` (26 tests) and live re-render returning to Edit |
+| During live sync, the read-back took SoundPlus's own stuck marker for an editor move, so a conflicted spot moved silently and the conflict vanished within 2 s | `keepConflictedSpots` keeps the SoundPlus position of spots in the last reply's conflicts/failures; the merge re-runs while conflicts remain | `resolve_link` and the live conflict above |
+| Proxy refusals in another project said "changed after Send" and suggested checking render settings when nothing had rendered | Clearer target-mismatch text; the render-settings hint only appears after a render was attempted | Live twin-project check |
+
+Final build: app `17df7da1…`, tests `1a4973de…`, bridge `e7492495…` (bundle copy identical). Targeted suites on it: 10/10 pass. UT-REV-02 ran before the last two fixes (marker conflicts, messages); UT-REV-03's conflict run and the bridge checks ran on the final build.
+
+Still open (not covered here): listening quality of the tools (UT-M16-01), surround monitoring (UT-M16-02), and the full 73-suite gate.

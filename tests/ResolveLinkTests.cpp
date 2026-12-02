@@ -262,6 +262,24 @@ void runResolveLinkTests(const juce::File &base, const juce::File &fakeBridge)
         ResolveSession missing(juce::File("/nonexistent/ResolvePython"), fakeBridge);
         check(rejects([&] { missing.request(op("ping"), 1000); }), "Missing Resolve reports clearly");
     }
+    // Receiver finding: a spot whose own marker could not move keeps its SoundPlus position.
+    {
+        sp::DesignSpot a, b;
+        a.id = "a";
+        a.frame = 50000;
+        a.resolveFrame = 25;
+        b.id = "b";
+        b.frame = 76000;
+        b.resolveFrame = 38;
+        std::vector<sp::DesignSpot> before{a, b}, merged = before;
+        merged[0].frame = 30000; // What a merge derives from the stale marker after a re-link.
+        merged[0].changedInResolve = true;
+        merged[1].frame = 70000;
+        sp::keepConflictedSpots(merged, before, {"a"});
+        check(merged[0].frame == 50000 && !merged[0].changedInResolve && merged[0].resolveFrame == 25,
+              "Conflicted spot keeps its SoundPlus position");
+        check(merged[1].frame == 70000, "Other spots still follow Resolve");
+    }
     // Review SP-05: only a complete, read-back-verified marker sync counts as done.
     {
         auto reply = [](const char *json) { return juce::JSON::parse(juce::String(json)); };

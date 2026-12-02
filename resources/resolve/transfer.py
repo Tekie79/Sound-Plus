@@ -141,7 +141,8 @@ def layout_matches_file(path, layout):
 def same_target(expected):
     resolve, project, timeline, identity = connect()
     require(identity["project"] == expected.get("project") and identity["timeline"] == expected.get("timeline"),
-            "The active Resolve project or timeline changed after Send")
+            "The active Resolve project or timeline changed after Send: Resolve shows a different project or "
+            "timeline than the linked one")
     return resolve, project, timeline, identity
 
 
@@ -516,8 +517,11 @@ def replace_item(request, response):
 def render_proxy(request, response):
     """M12 picture proxy: render [markIn, markOut] (absolute frames) of the linked timeline to a small
     QuickTime. The editor's render settings are saved as a temporary preset first and restored after,
-    and the render job and temporary preset are removed, whatever the outcome."""
-    _, project, timeline, identity = same_target(request["target"])
+    and the render job and temporary preset are removed, whatever the outcome. Rendering switches Resolve
+    to the Deliver page; the page the editor was on is reopened afterwards (scripted sync needs Edit, Cut
+    or Fairlight)."""
+    resolve, project, timeline, identity = same_target(request["target"])
+    page = resolve.GetCurrentPage() if resolve else None
     response.update(identity)
     first, last = int(request["markIn"]), int(request["markOut"])
     start, end = int(timeline.GetStartFrame()), int(timeline.GetEndFrame())
@@ -561,6 +565,8 @@ def render_proxy(request, response):
         restored = project.LoadRenderPreset(restore)
         project.DeleteRenderPreset(restore)
         response["settingsRestored"] = bool(restored)
+        if page and resolve.GetCurrentPage() != page:
+            response["pageRestored"] = bool(resolve.OpenPage(page))
 
 
 def _marker_fields(want):

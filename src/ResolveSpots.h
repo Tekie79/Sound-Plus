@@ -1,4 +1,5 @@
 #pragma once
+#include <set>
 #include "DesignModel.h"
 namespace sp
 {
@@ -32,4 +33,10 @@ struct SpotMergeReport
 SpotMergeReport mergeResolveMarkers(std::vector<DesignSpot> &spots, const std::vector<ResolveMarker> &markers,
                                     const ResolveLink &, double sampleRate);
 std::vector<ResolveMarker> resolveMarkersFromJson(const juce::var &markers);
+// Live sync (review SP-05, found in the receiver run): while SoundPlus could not move a spot's own marker
+// (its destination is held in Resolve), the marker Resolve still shows is SoundPlus's stale position, not
+// an editor move. Restores those spots' position after a merge so the conflict stays visible instead of
+// silently moving the spot. `conflicted` are spot ids from the last markers.sync reply.
+void keepConflictedSpots(std::vector<DesignSpot> &merged, const std::vector<DesignSpot> &before,
+                         const std::set<juce::String> &conflicted);
 } // namespace sp

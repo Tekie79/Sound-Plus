@@ -173,4 +173,18 @@ SpotMergeReport mergeResolveMarkers(std::vector<DesignSpot> &spots, const std::v
         }
     return report;
 }
+void keepConflictedSpots(std::vector<DesignSpot> &merged, const std::vector<DesignSpot> &before,
+                         const std::set<juce::String> &conflicted)
+{
+    for (auto &spot : merged)
+        if (conflicted.count(spot.id))
+            for (const auto &old : before)
+                if (old.id == spot.id)
+                {
+                    spot.frame = old.frame;
+                    spot.resolveFrame = old.resolveFrame;
+                    spot.changedInResolve = old.changedInResolve;
+                    spot.removedInResolve = old.removedInResolve;
+                }
+}
 } // namespace sp
