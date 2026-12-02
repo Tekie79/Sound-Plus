@@ -48,6 +48,7 @@ target_compile_options(soundplus_core PRIVATE -Wall -Wextra -Wpedantic)
 juce_add_gui_app(SoundPlus PRODUCT_NAME "SoundPlus" COMPANY_NAME "SoundPlus"
   VERSION "${PROJECT_VERSION}" BUILD_VERSION "${SOUNDPLUS_BUILD_NUMBER}"
   BUNDLE_ID "org.soundplus.workstation" MICROPHONE_PERMISSION_ENABLED TRUE
+  ICON_BIG "${CMAKE_SOURCE_DIR}/resources/app-icon/SoundPlus-icon-1024.png"
   MICROPHONE_PERMISSION_TEXT "SoundPlus uses your microphone or audio interface only when you arm an Audio Track or enable input monitoring.")
 juce_add_console_app(SoundPlusPlugin PRODUCT_NAME "SoundPlusPlugin")
 target_sources(SoundPlusPlugin PRIVATE src/PluginWorkerMain.cpp)
