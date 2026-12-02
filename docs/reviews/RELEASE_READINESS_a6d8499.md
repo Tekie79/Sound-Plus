@@ -55,5 +55,7 @@ Evidence is retained locally under `build/release-readiness-a6d8499/`. Fixtures 
 		✓  Retest     Verify SP-01 through SP-06 on the current build
 		✓  Package    Check the current macOS bundle and release evidence
 		✓  Assess     Record the release decision and open gates
-		◉  Deliver    Verify and publish the review record
+		✓  Deliver    Verify and publish the review record
 ```
+
+The review was published in `e14e081d654a3e93cff6a5540055199ed7546bf8` and verified on `origin/feature/m08-1-acoustic-m09-prep` before recording completion.
