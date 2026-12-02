@@ -25,6 +25,8 @@ struct TransferRequest
     // M10.4 versioned replace: the Resolve timeline item to repoint at this new version, and the
     // receipt it supersedes. Empty = an ordinary placement.
     juce::String replaceItem, replacesReceipt;
+    // Absolute Resolve frame to place at (the design's linked position); -1 = Resolve's playhead.
+    int64_t atFrame = -1;
 };
 struct TransferArtifact
 {

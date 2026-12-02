@@ -94,19 +94,34 @@ class PictureController final : private juce::Timer
         const auto length = std::max<int64_t>(mixDuration(d.activeMix(), d.sampleRate), rate * 10);
         const auto first = link.anchorFrame, last = sampleToResolveFrame(link, length, d.sampleRate);
         const auto folder = cache.getChildFile(juce::File::createLegalFileName(link.timeline));
-        const auto name = "proxy-" + juce::String(first) + "-" + juce::String(last);
-        const auto file = folder.getChildFile(name + ".mov");
-        if (file.existsAsFile()) // Cache hit for this exact range.
-            return attach(file, done, "resolve-proxy");
         folder.createDirectory();
         auto flag = alive;
         worker.submit(
-            [this, flag, link, first, last, folder, name, file, done]
+            [this, flag, link, first, last, folder, done]
             {
                 juce::var r;
-                juce::String error;
+                juce::String error, signature;
+                const auto range = "proxy-" + juce::String(first) + "-" + juce::String(last);
+                juce::String name = range;
+                juce::File file;
                 try
                 {
+                    // The cache key includes the edit signature: a changed edit renders a new proxy.
+                    auto sig = resolve.bridgeSession().request(signatureRequest(first, last), 15000);
+                    if (!(bool)sig["ok"])
+                        throw std::runtime_error(sig["error"].toString().toStdString());
+                    signature = sig["signature"].toString();
+                    name = range + "-" + signature.substring(0, 12);
+                    file = folder.getChildFile(name + ".mov");
+                    if (file.existsAsFile())
+                    {
+                        juce::MessageManager::callAsync([this, flag, file, done, first, last, signature]
+                        {
+                            if (*flag)
+                                attachProxy(file, first, last, signature, done);
+                        });
+                        return;
+                    }
                     auto request = juce::var(new juce::DynamicObject());
                     auto *o = request.getDynamicObject();
                     auto target = juce::var(new juce::DynamicObject());
@@ -127,7 +142,7 @@ class PictureController final : private juce::Timer
                     error = juce::String::fromUTF8(e.what());
                 }
                 juce::MessageManager::callAsync(
-                    [this, flag, file, error, done, r]
+                    [this, flag, file, error, done, r, first, last, signature]
                     {
                         if (!*flag)
                             return;
@@ -135,7 +150,7 @@ class PictureController final : private juce::Timer
                             return done("Proxy render failed: " + error +
                                             ((bool)r["settingsRestored"] ? "" : " (check Resolve render settings)"),
                                         false);
-                        attach(file, done, "resolve-proxy");
+                        attachProxy(file, first, last, signature, done);
                     });
             });
     }
@@ -225,6 +240,45 @@ class PictureController final : private juce::Timer
         done("Picture slipped " + juce::String(frames > 0 ? "+" : "") + juce::String(frames) + " frame", true);
     }
     juce::String readout() const { return lastReadout; }
+    // SoundPlus output latency in samples; the picture is delayed by it so sight matches sound.
+    std::function<int64_t()> outputLatency;
+    // Compares the attached Resolve proxy's edit signature with the current Resolve edit.
+    void checkProxy(Done done)
+    {
+        const auto &d = session.document;
+        if (!d.picture || d.picture->origin != "resolve-proxy" || !d.resolveLink)
+            return done("The attached picture is not a Resolve proxy", false);
+        const auto p = *d.picture;
+        const auto link = *d.resolveLink;
+        auto flag = alive;
+        worker.submit(
+            [this, flag, p, link, done]
+            {
+                juce::var r;
+                try
+                {
+                    r = resolve.bridgeSession().request(signatureRequest(p.rangeFirst, p.rangeLast), 15000);
+                }
+                catch (const std::exception &e)
+                {
+                    r = juce::var(new juce::DynamicObject());
+                    r.getDynamicObject()->setProperty("error", juce::String::fromUTF8(e.what()));
+                }
+                juce::MessageManager::callAsync(
+                    [flag, p, r, done]
+                    {
+                        if (!*flag)
+                            return;
+                        if (!(bool)r["ok"])
+                            return done("Could not read the Resolve edit: " + r["error"].toString(), false);
+                        done(r["signature"].toString() == p.signature
+                                 ? juce::String("Proxy matches the current Resolve edit")
+                                 : juce::String("Proxy is stale: the Resolve edit changed in this range. Run \"Render "
+                                                "proxy from linked Resolve range\" to refresh it."),
+                             r["signature"].toString() == p.signature);
+                    });
+            });
+    }
 
   private:
     struct Window final : juce::DocumentWindow
@@ -264,6 +318,30 @@ class PictureController final : private juce::Timer
         Content &content() { return *static_cast<Content *>(getContentComponent()); }
         PictureController &owner;
     };
+    void attachProxy(const juce::File &file, int64_t first, int64_t last, const juce::String &signature, Done done)
+    {
+        attach(file,
+               [this, first, last, signature, done](const juce::String &message, bool ok)
+               {
+                   if (ok && session.document.picture)
+                       session.editMetadata("Record proxy range", [&](auto &d)
+                       {
+                           d.picture->rangeFirst = first;
+                           d.picture->rangeLast = last;
+                           d.picture->signature = signature;
+                       });
+                   done(message, ok);
+               },
+               "resolve-proxy");
+    }
+    static juce::var signatureRequest(int64_t first, int64_t last)
+    {
+        auto request = juce::var(new juce::DynamicObject());
+        request.getDynamicObject()->setProperty("operation", "timeline.signature");
+        request.getDynamicObject()->setProperty("markIn", (juce::int64)first);
+        request.getDynamicObject()->setProperty("markOut", (juce::int64)last);
+        return request;
+    }
     void reopenIfNeeded()
     {
         if (!window)
@@ -292,7 +370,9 @@ class PictureController final : private juce::Timer
         const bool playing = session.ownsPlayback();
         const auto position = playing ? session.automationFrame().value_or(session.document.playhead)
                                       : session.document.playhead;
-        const double target = sampleToPictureSeconds(p, position, rate);
+        // While playing, what is heard lags the engine position by the output latency: show that frame.
+        const auto latency = playing && outputLatency ? std::max<int64_t>(0, outputLatency()) : 0;
+        const double target = sampleToPictureSeconds(p, position - latency, rate);
         const double frame = (double)p.fpsDen / (double)p.fpsNum;
         double drift = 0;
         if (!playing)

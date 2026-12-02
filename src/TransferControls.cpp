@@ -172,6 +172,8 @@ void TransferController::execute(TransferRequest r, TransferArtifact prepared)
             const bool replacing = r.replaceItem.isNotEmpty();
             toResolve->setProperty("operation", replacing ? "replace" : "place");
             toResolve->setProperty("track", r.resolveTrack);
+            if (r.atFrame >= 0 && !replacing)
+                toResolve->setProperty("atFrame", (juce::int64)r.atFrame);
             if (replacing)
             {
                 toResolve->setProperty("item", r.replaceItem);

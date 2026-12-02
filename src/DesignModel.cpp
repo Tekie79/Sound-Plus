@@ -916,6 +916,12 @@ juce::var designToJson(const DesignDocument &d)
         put(v, "fpsDen", (juce::int64)p.fpsDen);
         put(v, "offsetSample", (juce::int64)p.offsetSample);
         put(v, "firstFrame", (juce::int64)p.firstFrame);
+        if (p.signature.isNotEmpty())
+        {
+            put(v, "signature", p.signature);
+            put(v, "rangeFirst", (juce::int64)p.rangeFirst);
+            put(v, "rangeLast", (juce::int64)p.rangeLast);
+        }
         put(o, "picture", v);
     }
     if (!d.takes.empty())
@@ -1079,6 +1085,9 @@ DesignDocument designFromJson(const juce::var &o)
         p.fpsDen = integer(v, "fpsDen");
         p.offsetSample = integer(v, "offsetSample");
         p.firstFrame = integer(v, "firstFrame");
+        p.signature = v["signature"].toString();
+        p.rangeFirst = integer(v, "rangeFirst");
+        p.rangeLast = integer(v, "rangeLast");
         if (p.path.isEmpty() || p.fpsNum <= 0 || p.fpsDen <= 0 || p.fpsNum / p.fpsDen > 240)
             throw std::runtime_error("Invalid picture reference");
         d.picture = p;

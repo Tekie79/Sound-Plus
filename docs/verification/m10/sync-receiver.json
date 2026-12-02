@@ -1,0 +1,36 @@
+{
+ "project": "SoundPlus M10b QA 20261202-025820 24",
+ "results": {
+  "markers.sync add": {
+   "ok": true,
+   "detail": "{'project': 'fa4053f9-4e15-4af9-9022-6fb8502f1988', 'timeline': '9614ce83-a432-4fb8-a633-6e55fcb5c4e4', 'resolveVersion': '21.1.2.10', 'ok': True, 'added': 2, 'moved': 0, 'removed': 0, 'skipped': 0}"
+  },
+  "markers.sync move/remove": {
+   "ok": true,
+   "detail": "{'project': 'fa4053f9-4e15-4af9-9022-6fb8502f1988', 'timeline': '9614ce83-a432-4fb8-a633-6e55fcb5c4e4', 'resolveVersion': '21.1.2.10', 'ok': True, 'added': 0, 'moved': 1, 'removed': 1, 'skipped': 0} -> owned {30: 'soundplus:a'}"
+  },
+  "editor marker untouched": {
+   "ok": true,
+   "detail": ""
+  },
+  "signature stable": {
+   "ok": true,
+   "detail": "1"
+  },
+  "signature detects edit": {
+   "ok": true,
+   "detail": "1 -> 2 items"
+  },
+  "place at linked frame": {
+   "ok": true,
+   "detail": "recordFrame 200 after start (playhead was at +5), track A2"
+  }
+ },
+ "chaseFinding": {
+  "resolve": "21.1.2.10",
+  "observation": "During real playback (Space in Resolve, ~4 s) GetCurrentTimecode kept returning the start frame (133) and reported only the stop frame (228) afterwards; polls slowed to ~5/s while Resolve played.",
+  "outcome": "Chase parked SoundPlus at the stop frame (action park at frame 228); live playback lock is not possible through the scripting API.",
+  "pollsDuringPlayback": 22
+ },
+ "restored": "SoundPlus M00 QA 1795493955566991000 24 / M00 receiver / fairlight"
+}

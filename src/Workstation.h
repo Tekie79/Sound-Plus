@@ -53,8 +53,11 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         restoreAppearance();
         trimWaveformCache();
         resolveLink = std::make_unique<sp::ResolveLinkController>(designer.session);
+        resolveLink->outputLatency = [this] { return (int64_t)(juce::int64)library.audioClient().status()["outputLatencySamples"]; };
+        resolveLink->onSyncMessage = [this](const juce::String &m) { designer.session.message = m; designer.repaint(); };
         picture = std::make_unique<sp::PictureController>(designer.session, *resolveLink,
                                                           catalogFile.getParentDirectory().getChildFile("picture"));
+        picture->outputLatency = resolveLink->outputLatency;
         juce::Desktop::getInstance().addDarkModeSettingListener(this);
         library.onShowDesigner=[this]{showDesigner(true);};library.onBeforeAudition=[this]{designer.session.stop();};
         library.onAddToDesigner=[this](const sp::Asset &a,int64_t first,int64_t last,bool external,int pair){designer.addSource(a,first,last,external,pair);showDesigner(true);};
@@ -446,7 +449,7 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
     }
     void beginTransfer(Workspace from, sp::TransferScope scope, sp::TransferAction action, bool copy,
                        int64_t first, int64_t last, int track, juce::String replaceItem = {},
-                       juce::String replacesReceipt = {})
+                       juce::String replacesReceipt = {}, int64_t atFrame = -1)
     {
         if (!transfers.reserve((int)from, transferKey(from, scope, copy, first, last)))
             return;
@@ -463,6 +466,7 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         r.resolveTrack = track;
         r.replaceItem = replaceItem;
         r.replacesReceipt = replacesReceipt;
+        r.atFrame = atFrame;
         r.first = first;
         r.last = last;
         r.catalog = transferCatalog;
@@ -771,6 +775,41 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
                 [safe, report, otio] { if (safe) safe->exportResolveTimeline(otio, report); }});
         commands.push_back({"Resolve: Replace last placement with new version", [safe]
             { if (safe) safe->replaceLastPlacement(); }});
+        // Sync modes (M10 improvement): chase follows Resolve locates and locks to its playback.
+        for (auto [label, m] : {std::pair{"Resolve: Sync off", sp::ResolveLinkController::SyncMode::off},
+                                {"Resolve: Follow Resolve (locates and stop position)", sp::ResolveLinkController::SyncMode::chase},
+                                {"Resolve: Two-way sync (follow + push SoundPlus locates/stops)", sp::ResolveLinkController::SyncMode::twoWay}})
+            commands.push_back({juce::String(label) + (resolveLink->syncMode() == m ? juce::String::fromUTF8("  ✓") : ""),
+                [safe, report, m, label]
+                {
+                    if (!safe)
+                        return;
+                    safe->resolveLink->setSyncMode(m);
+                    report(juce::String(label).fromFirstOccurrenceOf(": ", false, false) + " active", true);
+                }});
+        commands.push_back({resolveLink->markerSyncing() ? "Resolve: Stop live marker sync" : "Resolve: Live marker sync",
+            [safe, report]
+            {
+                if (!safe)
+                    return;
+                const bool on = !safe->resolveLink->markerSyncing();
+                safe->resolveLink->setMarkerSync(on);
+                report(on ? "Live marker sync on (editor markers in, SoundPlus spots out)" : "Live marker sync off", true);
+            }});
+        commands.push_back({"Resolve: Push SoundPlus spots as markers", [safe, report]
+            { if (safe) safe->resolveLink->pushSpots(report); }});
+        commands.push_back({"Resolve: Send design at its linked position", [safe, report]
+            {
+                if (!safe)
+                    return;
+                const auto &d = safe->designer.session.document;
+                if (!d.resolveLink)
+                    return report("Link this design to a Resolve timeline first", false);
+                const auto [first, last] = safe->transferInterval();
+                const auto frame = sp::sampleToResolveFrame(*d.resolveLink, first, d.sampleRate);
+                safe->beginTransfer(Workspace::edit, sp::TransferScope::mixRange, sp::TransferAction::resolve, false,
+                                    first, last, 0, {}, {}, frame);
+            }});
         // M13 search by voice (needs the local AI model for sound similarity).
         commands.push_back({"Library: Search by voice (record 4 s)", [safe, report]
             {
@@ -799,6 +838,8 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
             { if (safe) { safe->chooseWorkspace(Workspace::edit); safe->picture->renderProxy(report); } }});
         commands.push_back({picture->visible() ? "Picture: Hide window" : "Picture: Show window", [safe]
             { if (safe) safe->picture->show(!safe->picture->visible()); }});
+        commands.push_back({"Picture: Check proxy matches the Resolve edit", [safe, report]
+            { if (safe) safe->picture->checkProxy(report); }});
         commands.push_back({"Picture: Detect cuts and hits", [safe, report]
             { if (safe) { safe->chooseWorkspace(Workspace::edit); safe->picture->detect(report); } }});
         commands.push_back({"Picture: Accept proposals as spots", [safe, report]

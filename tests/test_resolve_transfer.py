@@ -300,6 +300,66 @@ class BridgeV2Tests(unittest.TestCase):
                                          "folder": folder, "name": "taken"}, {})
             project.SaveAsNewRenderPreset.assert_not_called()
 
+    def marker_timeline(self, markers):
+        timeline = Mock()
+        store = dict(markers)
+
+        def add(frame, color, name, note, duration, custom):
+            if frame in store:
+                return False
+            store[frame] = {"color": color, "name": name, "note": note, "customData": custom}
+            return True
+
+        def delete(custom):
+            hits = [f for f, info in store.items() if info.get("customData") == custom]
+            for f in hits:
+                del store[f]
+            return bool(hits)
+
+        timeline.GetMarkers.side_effect = lambda: dict(store)
+        timeline.AddMarker.side_effect = add
+        timeline.DeleteMarkerByCustomData.side_effect = delete
+        return timeline, store
+
+    def test_marker_sync_touches_only_soundplus_markers(self):
+        editor = {10: {"name": "Editor note", "customData": "", "color": "Red"},
+                  20: {"name": "Old", "customData": "soundplus:a", "color": "Sand"},
+                  30: {"name": "Gone", "customData": "soundplus:b", "color": "Sand"},
+                  40: {"name": "Editor owned", "customData": "editor:x", "color": "Blue"}}
+        timeline, store = self.marker_timeline(editor)
+        response = {}
+        request = {"target": self.identity, "markers": [
+            {"id": "a", "frame": 25, "name": "Old", "color": "Sand"},      # moved
+            {"id": "c", "frame": 50, "name": "New", "color": "Cyan"},      # added
+            {"id": "d", "frame": 10, "name": "Clash", "color": "Cyan"}]}   # editor marker already there
+        with patch.object(bridge, "same_target", return_value=(None, None, timeline, self.identity)):
+            bridge.sync_markers(request, response)
+        self.assertEqual((response["added"], response["moved"], response["removed"], response["skipped"]), (1, 1, 1, 1))
+        self.assertEqual(store[10]["name"], "Editor note")          # never overwritten
+        self.assertEqual(store[40]["customData"], "editor:x")       # never removed
+        self.assertEqual(store[25]["customData"], "soundplus:a")
+        self.assertNotIn(30, store)
+
+    def test_signature_changes_when_edit_changes(self):
+        def timeline_with(start):
+            item = Mock()
+            item.GetStart.return_value, item.GetEnd.return_value = start, start + 48
+            item.GetName.return_value = "Shot"
+            item.GetLeftOffset.return_value = 0
+            item.GetMediaPoolItem.return_value.GetMediaId.return_value = "m1"
+            t = Mock()
+            t.GetTrackCount.side_effect = lambda kind: 1 if kind == "video" else 0
+            t.GetItemListInTrack.return_value = [item]
+            return t
+        sigs = []
+        for start in (100, 100, 101):
+            response = {}
+            with patch.object(bridge, "connect", return_value=(None, None, timeline_with(start), self.identity)):
+                bridge.timeline_signature({"markIn": 0, "markOut": 500}, response)
+            sigs.append(response["signature"])
+        self.assertEqual(sigs[0], sigs[1])
+        self.assertNotEqual(sigs[1], sigs[2])
+
     def test_import_refuses_name_collision(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "spots.fcpxml"

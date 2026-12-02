@@ -438,6 +438,9 @@ void AudioEngine::sendStatus()
     if (auto *device = devices.getCurrentAudioDevice())
     {
         object->setProperty("bufferFrames", device->getCurrentBufferSizeSamples());
+        // Device + one buffer of output latency, so picture and chase can land where sound is heard.
+        object->setProperty("outputLatencySamples",
+                            device->getOutputLatencyInSamples() + device->getCurrentBufferSizeSamples());
         juce::Array<juce::var> names, active;
         auto n = device->getOutputChannelNames();
         for (int i = 0; i < n.size(); ++i)

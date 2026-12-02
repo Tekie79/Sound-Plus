@@ -3,6 +3,7 @@
 #include "DesignModel.h"
 #include "ResolveSession.h"
 #include "ResolveSpots.h"
+#include "ResolveChase.h"
 #include "TimelineInterchange.h"
 #include <iostream>
 #include <thread>
@@ -104,6 +105,65 @@ void runResolveLinkTests(const juce::File &base, const juce::File &fakeBridge)
         std::vector<DesignSpot> full(maxDesignSpots);
         r = mergeResolveMarkers(full, {{500, 1, "x", "", "", "new"}}, l, 48000);
         check(r.overLimit == 1, "Spot limit is enforced");
+    }
+
+    // Chase: Resolve playback inferred from playhead motion; SoundPlus locks to it.
+    {
+        auto l = link(24, 1, 86400, 86400);
+        ChaseState c;
+        ChaseSettings k;
+        k.latencySamples = 512;
+        double t = 0;
+        int64_t frame = 86400 + 240; // 10 s in.
+        auto poll = [&](int64_t f, bool playing, int64_t position) { t += 50; return updateChase(c, l, f, t, playing, position, 48000, k); };
+        check(poll(frame, false, 0).kind == ChaseAction::none, "First observation only primes the state");
+        // A big jump (scrub/locate) parks SoundPlus but never starts playback.
+        frame += 480;
+        auto a = poll(frame, false, 0);
+        check(a.kind == ChaseAction::park && a.sample == resolveFrameToSample(l, frame, 48000), "Locate parks");
+        // Playback: ~1.2 frames per 50 ms poll at 24 fps.
+        a = poll(frame += 1, false, 0);
+        check(a.kind == ChaseAction::none, "One step of motion is not yet playback");
+        a = poll(frame += 1, false, 0);
+        check(a.kind == ChaseAction::start && a.sample == resolveFrameToSample(l, frame, 48000) + 512,
+              "Sustained motion starts SoundPlus, led by its output latency");
+        int64_t position = a.sample;
+        for (int i = 0; i < 5; ++i)
+        {
+            frame += i % 5 == 4 ? 2 : 1; // 1.2 frames per poll on average
+            position = resolveFrameToSample(l, frame, 48000) + 512;
+            check(poll(frame, true, position).kind == ChaseAction::none, "In-sync playback is left alone");
+        }
+        frame += 1;
+        a = poll(frame, true, position - 48000); // SoundPlus fell a second behind.
+        check(a.kind == ChaseAction::seek && a.sample == resolveFrameToSample(l, frame, 48000) + 512, "Drift re-seeks");
+        poll(frame, true, position);
+        poll(frame, true, position);
+        a = poll(frame, true, position);
+        check(a.kind == ChaseAction::stop && a.sample == resolveFrameToSample(l, frame, 48000), "Resolve stop stops and parks");
+        check(poll(frame, false, 0).kind == ChaseAction::none, "Stillness after stopping does nothing");
+        c.pushedFrame = frame + 100;
+        check(poll(frame + 100, false, 0).kind == ChaseAction::none, "Our own push is not echoed back as a locate");
+        check(poll(frame + 101, false, 0).kind == ChaseAction::none, "A single frame step waits to settle");
+        a = poll(frame + 101, false, 0);
+        check(a.kind == ChaseAction::park && a.sample == resolveFrameToSample(l, frame + 101, 48000),
+              "A settled single-frame step is followed");
+    }
+    // SoundPlus-owned spots are compared against their own position (no false "changed in Resolve").
+    {
+        auto l = link(24, 1, 86400, 86400);
+        std::vector<DesignSpot> spots(1);
+        spots[0].origin = "detected";
+        spots[0].name = "Cut";
+        spots[0].frame = 48000; // 1 s = frame 86424
+        std::vector<ResolveMarker> markers{{24, 1, "Cut", "", "Cyan", "soundplus:" + spots[0].id}};
+        auto r = mergeResolveMarkers(spots, markers, l, 48000);
+        check(r.unchanged == 1 && !spots[0].changedInResolve, "Published spot at its own position is unchanged");
+        markers[0].frame = 48;
+        markers[0].name = "Renamed in Resolve";
+        r = mergeResolveMarkers(spots, markers, l, 48000);
+        check(r.updated == 1 && spots[0].changedInResolve && spots[0].frame == 96000 && spots[0].name == "Cut",
+              "Editor moved our marker: position follows, SoundPlus name kept");
     }
 
     // Design JSON: additive and absent when unused.

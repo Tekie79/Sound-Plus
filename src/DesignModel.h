@@ -549,6 +549,9 @@ struct PictureLink
     int64_t fpsNum = 24, fpsDen = 1;
     int64_t offsetSample = 0;
     int64_t firstFrame = 0; // Timecode of the first video frame, in frames on fpsNum/fpsDen.
+    // Resolve proxies: the rendered range (absolute frames) and the edit signature it was made from.
+    int64_t rangeFirst = 0, rangeLast = 0;
+    juce::String signature;
     bool operator==(const PictureLink &) const = default;
 };
 // M12 detector output awaiting the user's decision (never placed automatically).

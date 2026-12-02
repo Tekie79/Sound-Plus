@@ -64,3 +64,12 @@ Plan: [POST_PRODUCTION_ROADMAP.md § M12](POST_PRODUCTION_ROADMAP.md#m12--pictur
 - [ ] Real-material detector evaluation (3 trailers vs Resolve's scene cuts; tune thresholds).
 - [ ] Optional: Vision optical-flow hit score and guide-track audio onsets as extra hit evidence.
 - [ ] Picture cache is not covered by the waveform cache quota yet.
+
+## Sync improvements (2026-12-02)
+
+- **Output-latency compensation:** while playing, the picture shows the frame for `position − outputLatencySamples`. The audio service now reports device plus buffer latency, so sight matches what is heard.
+- **Proxy staleness:**
+  - `timeline.signature` hashes every item (video, audio, subtitle) overlapping the proxy range.
+  - The proxy cache key includes it, so a changed edit renders a new proxy instead of reusing a stale one.
+  - ⌘K "Picture: Check proxy matches the Resolve edit" compares the attached proxy's signature with the current edit.
+- **Evidence:** a unit test that the signature changes when an item moves; a receiver test that it is stable, then changes after a real edit in Resolve; `picture_reference` passes.

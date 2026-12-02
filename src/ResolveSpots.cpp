@@ -120,8 +120,13 @@ SpotMergeReport mergeResolveMarkers(std::vector<DesignSpot> &spots, const std::v
         {
             auto &spot = spots[*match];
             seen.insert(*match);
-            const bool differs = spot.resolveFrame != absolute || spot.name != m.name || spot.note != m.note ||
-                                 spot.color != m.color || spot.durationFrames != m.duration;
+            // SoundPlus-owned spots are published from their own position; compare against that.
+            const auto current = spot.origin == "resolve" ? spot.resolveFrame
+                                                          : sampleToResolveFrame(link, spot.frame, sampleRate);
+            const bool owned = spot.origin != "resolve";
+            const bool differs = current != absolute ||
+                                 (!owned && (spot.name != m.name || spot.note != m.note || spot.color != m.color ||
+                                             spot.durationFrames != m.duration));
             spot.removedInResolve = false;
             if (!differs)
             {
@@ -130,10 +135,13 @@ SpotMergeReport mergeResolveMarkers(std::vector<DesignSpot> &spots, const std::v
             }
             spot.frame = sample;
             spot.resolveFrame = absolute;
-            spot.name = m.name;
-            spot.note = m.note;
-            spot.color = m.color;
-            spot.durationFrames = m.duration;
+            if (!owned) // Names of SoundPlus-owned spots are authored in SoundPlus.
+            {
+                spot.name = m.name;
+                spot.note = m.note;
+                spot.color = m.color;
+                spot.durationFrames = m.duration;
+            }
             spot.changedInResolve = true;
             ++report.updated;
             continue;

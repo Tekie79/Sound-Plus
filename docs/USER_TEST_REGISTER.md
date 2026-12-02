@@ -16,6 +16,10 @@ Checks that automated tests, native UI scripting and throwaway-project receiver 
 | UT-M13-03 | M13 | Tagged copies in other tools | JUCE read-back is verified; third-party readers are not | Open copies in Soundminer/BaseHead, Resolve (Media Pool metadata) and Pro Tools. Check that description, keywords and Subject/category show up | Open |
 | UT-M13-04 | M13 | Loudness against a certified meter on real program | Reference tones pass EBU 3341/3342; real mixes were not compared | Measure several mixes in SoundPlus and in a certified meter (e.g. Resolve/Fairlight loudness or Nugen VisLM). Expect ±0.1 LU and ±0.2 dBTP | Open |
 | UT-M13-05 | M13 | Background measurement on a large library | Only small fixtures were measured | On about 10–100k files: check CPU and disk load while working, the time to finish, that pausing works, and that auditions aren't disturbed | Open |
+| UT-SYNC-01 | M10 | Two-way sync and Follow during a real editing session | Receiver run proved locate/stop following and pushes; daily editor use was not observed | Link a design, use Two-way sync while working in both apps. Confirm no fighting/echo and that stops/locates land on the right frame | Open |
+| UT-SYNC-02 | M10 | Live marker sync while an editor works | Unit and receiver tests cover add/move/remove; concurrent edits by a person are not tested | Turn on live marker sync and add or move markers in Resolve while placing spots in SoundPlus. Check nothing is lost or duplicated | Open |
+| UT-SYNC-03 | M12 | Output-latency compensated picture (seen vs heard) | Compensation uses the device-reported latency; perception needs a person or instrument | With a sync-pop/flash reel, compare picture and sound with compensation (default). Note any residual offset | Open |
+| UT-SYNC-04 | M10 | Playback lock in future Resolve builds or via MIDI timecode | Resolve 21.1.2 does not report the moving playhead during playback, and no MTC source exists on this Mac | Re-test chase after Resolve updates. If an MTC source becomes available (e.g. via the IAC bus), evaluate an MTC chase | Open |
 
 ## Earlier open qualification (from the E2E audit and M09)
 

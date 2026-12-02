@@ -76,3 +76,26 @@ Plan: [POST_PRODUCTION_ROADMAP.md § M10](POST_PRODUCTION_ROADMAP.md#m10--resolv
 
 - [ ] Free-Resolve FCPXML/OTIO import (File ▸ Import ▸ Timeline) on a machine with free Resolve.
 - [ ] Optional "adopt markers": stamp `soundplus:` custom data onto editor markers, so identity survives moves. This mutates Resolve, so it would be opt-in.
+
+## Sync improvements (2026-12-02)
+
+- **Sync modes** (⌘K):
+  - **Follow Resolve:** follows locates and the stop position.
+  - **Two-way sync:** also pushes SoundPlus stops and locates to Resolve's playhead, with echo suppression.
+  - **Sync off.**
+  
+  The pure state machine is `src/ResolveChase.h`. A playback-lock branch (start, drift re-seek, stop) engages only if Resolve reports a moving playhead, and is latency-led by the device's `outputLatencySamples`.
+- **Live marker sync:**
+  - Editor markers are re-imported every 2 s when they change.
+  - SoundPlus-owned spots (origin soundplus/detected) are published as markers with `soundplus:<id>` through `markers.sync`.
+  - Editor markers are never added, moved, removed or overwritten.
+  - Owned spots are compared against their own position, so they are not falsely flagged.
+- **Send design at its linked position:** places at the design's anchor-mapped frame (`place` with `atFrame`), regardless of the editor's playhead.
+- **Receiver finding (Resolve Studio 21.1.2):** during real playback `GetCurrentTimecode` keeps returning the start frame and reports only the stop frame afterwards, and polls slow to about 5/s. Live playback lock through scripting is therefore not possible. For frame-accurate playback, play from SoundPlus with the M12 picture window (Resolve proxy), where SoundPlus is the clock.
+
+| Evidence | Result |
+|---|---|
+| Unit | `resolve_link` 1 579 checks, including chase: locate parks, single steps settle then park, sustained motion starts with latency lead, drift re-seek, stop parks, no echo; owned-spot merge rule |
+| Bridge | `resolve_transfer_script` 19 tests, including `markers.sync` ownership (editor markers untouched, no overwrite at a clashing frame) and signature change detection |
+| Receiver (throwaway "SoundPlus M10b QA 20261202-025820 24") | markers.sync add 2, then move 1 / remove 1, editor marker untouched; signature stable, then changed after an edit; place at linked frame +200 while the playhead was at +5 (new track A2); app Follow mode parked SoundPlus at the real Resolve stop frame (228). [sync-receiver.json](verification/m10/sync-receiver.json) |
+| Diagnostics | `SOUNDPLUS_CHASE_LOG=<file>` logs every chase observation |

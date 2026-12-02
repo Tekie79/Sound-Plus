@@ -209,6 +209,11 @@ def verify_placement(timeline, response, item, index, first, length, path, reque
 def place(request, response):
     resolve, project, timeline, identity = same_target(request["target"])
     response.update(identity)
+    if request.get("atFrame") is not None:
+        # Place at the design's linked position rather than wherever the editor's playhead is.
+        moved = {}
+        set_playhead({"target": request["target"], "frame": int(request["atFrame"])}, moved)
+        response["atFrame"] = moved["frame"]
     layout = request["layout"]["id"]
     roles = request["layout"]["roles"]
     subtype = TRACKS.get(layout)
@@ -558,6 +563,66 @@ def render_proxy(request, response):
         response["settingsRestored"] = bool(restored)
 
 
+def sync_markers(request, response):
+    """Make Resolve's SoundPlus-owned markers (custom data "soundplus:<id>") equal the requested set.
+    Markers without that prefix belong to the editor and are never added, moved or removed here."""
+    _, _, timeline, identity = same_target(request["target"])
+    response.update(identity)
+    wanted = {str(m["id"]): m for m in request.get("markers", [])}
+    require(len(wanted) <= 2048, "Too many SoundPlus markers")
+    existing = timeline.GetMarkers() or {}
+    owned = {info.get("customData", "")[len("soundplus:"):]: (frame, info)
+             for frame, info in existing.items() if str(info.get("customData", "")).startswith("soundplus:")}
+    added = moved = removed = 0
+    for spot_id, (frame, info) in owned.items():
+        want = wanted.get(spot_id)
+        if want is None or int(want["frame"]) != int(frame) or want.get("name", "") != info.get("name", ""):
+            require(timeline.DeleteMarkerByCustomData("soundplus:" + spot_id), "Resolve kept a stale SoundPlus marker")
+            if want is None:
+                removed += 1
+            else:
+                moved += 1
+    current = timeline.GetMarkers() or {}
+    for spot_id, want in wanted.items():
+        frame = int(want["frame"])
+        if spot_id in owned and int(owned[spot_id][0]) == frame and want.get("name", "") == owned[spot_id][1].get("name", ""):
+            continue
+        if frame in current:  # Never overwrite an editor marker at the same frame.
+            continue
+        color = want.get("color", "Sand")
+        require(color in MARKER_COLORS, "Unsupported Resolve marker colour")
+        require(timeline.AddMarker(frame, color, str(want.get("name", ""))[:128] or "SoundPlus spot",
+                                   str(want.get("note", ""))[:512], 1, "soundplus:" + spot_id),
+                "Resolve rejected a SoundPlus marker")
+        if spot_id not in owned:
+            added += 1
+    after = {info.get("customData", "") for info in (timeline.GetMarkers() or {}).values()}
+    missing = [i for i in wanted if "soundplus:" + i not in after]
+    response.update({"ok": True, "added": added, "moved": moved, "removed": removed, "skipped": len(missing)})
+
+
+def timeline_signature(request, response):
+    """A hash of every timeline item (all track kinds) overlapping [markIn, markOut]: changes when the
+    edit inside the range changes, so a cached picture proxy can be detected as stale."""
+    _, _, timeline, identity = connect()
+    response.update(identity)
+    first, last = int(request["markIn"]), int(request["markOut"])
+    rows = []
+    for kind in ("video", "audio", "subtitle"):
+        for index in range(1, int(timeline.GetTrackCount(kind) or 0) + 1):
+            for item in timeline.GetItemListInTrack(kind, index) or []:
+                start, end = int(item.GetStart()), int(item.GetEnd())
+                if end <= first or start > last:
+                    continue
+                media = item.GetMediaPoolItem()
+                rows.append([kind, index, start, end, item.GetName() or "",
+                             int(item.GetLeftOffset() or 0) if callable(getattr(item, "GetLeftOffset", None)) else 0,
+                             media.GetMediaId() if media else ""])
+    rows.sort()
+    digest = hashlib.sha256(json.dumps(rows).encode()).hexdigest()
+    response.update({"ok": True, "signature": digest, "items": len(rows)})
+
+
 def serve():
     """Persistent session: one JSON request per stdin line, one JSON response per stdout line."""
     for line in sys.stdin:
@@ -646,6 +711,10 @@ def dispatch(request, response):
         replace_item(request, response)
     elif operation == "render.proxy":
         render_proxy(request, response)
+    elif operation == "markers.sync":
+        sync_markers(request, response)
+    elif operation == "timeline.signature":
+        timeline_signature(request, response)
     else:
         raise RuntimeError("Unknown transfer request")
 
