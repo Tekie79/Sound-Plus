@@ -1,4 +1,5 @@
 #include <juce_core/juce_core.h>
+#include "MidiClient.h"
 #include <CoreMIDI/CoreMIDI.h>
 #include <mach/mach_time.h>
 #include <iostream>
@@ -9,8 +10,8 @@ int main(int argc, char **argv)
     juce::File control(argv[1]), report(argv[2]);
     MIDIClientRef client = 0;
     MIDIEndpointRef source = 0;
-    if (MIDIClientCreate(CFSTR("SoundPlus owned QA MIDI sender"), nullptr, nullptr, &client) != noErr ||
-        MIDISourceCreate(client, CFSTR("SoundPlus QA MIDI"), &source) != noErr)
+    if (sp::createMidiClient(CFSTR("SoundPlus owned QA MIDI sender"), nullptr, nullptr, &client) != noErr ||
+        sp::createMidiSource(client, CFSTR("SoundPlus QA MIDI"), &source) != noErr)
         return 3;
     SInt32 uid = 0;
     MIDIObjectGetIntegerProperty(source, kMIDIPropertyUniqueID, &uid);

@@ -1,4 +1,5 @@
 #include "MidiInput.h"
+#include "MidiClient.h"
 #include "FileSync.h"
 #include "AudioStream.h"
 #include "PluginProcessing.h"
@@ -43,7 +44,12 @@ juce::String hash(const juce::var &v)
 MidiInputService::MidiInputService(InputTimelineClock &c) : clock(c)
 {
     mach_timebase_info(&timebase);
-    MIDIClientCreate(CFSTR("SoundPlus MIDI"), notify, this, &client);
+    // CoreMIDI refuses a process that connects while MIDIServer is idle-exiting (-304), and that
+    // refusal lasts for the process lifetime. Record it so arming reports it; Reconnect Audio starts
+    // a fresh helper process, which connects normally.
+    clientStatus = sp::createMidiClient(CFSTR("SoundPlus MIDI"), notify, this, &client, 10);
+    if (clientStatus != noErr)
+        client = 0;
 }
 MidiInputService::~MidiInputService()
 {
@@ -188,6 +194,10 @@ void MidiInputService::configure(const juce::var &v)
             endpoint = MIDIGetSource(i);
     if (!endpoint)
         throw std::runtime_error("MIDI device unavailable");
+    if (!client)
+        throw std::runtime_error(("CoreMIDI is unavailable in the audio service (OSStatus " +
+                                  juce::String((int)clientStatus) + "). Use Reconnect Audio to retry.")
+                                     .toStdString());
     if (MIDIInputPortCreate(client, CFSTR("SoundPlus MIDI input"), input, this, &port) != noErr ||
         MIDIPortConnectSource(port, endpoint, nullptr) != noErr)
     {

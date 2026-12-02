@@ -1,4 +1,5 @@
 #include "MultichannelTests.h"
+#include "MidiClient.h"
 #include "MultichannelCorrectionsTests.h"
 #include "TakeTests.h"
 #include "TakeIntegrityTests.h"
@@ -121,6 +122,8 @@ void runTransformJobs(const juce::File &,const juce::String &,const juce::String
 void runSfxTests(const juce::File &, const juce::String &, const juce::String &);
 int main(int argc, char **argv)
 {
+    if (argc >= 2 && std::string(argv[1]) == "--midi-probe")
+        return sp::midiProbeMain();
     try
     {
         if (argc == 3 && juce::String(argv[1]) == "--audio-transform")
@@ -661,10 +664,17 @@ int main(int argc, char **argv)
                     return s.results.size() == 7 && s.roots[0].ready == 5 && s.roots[0].failed == 2;
                 },
                 "Initial recursive import; WAV AIFF FLAC; truncated WAV fails; AppleDouble skipped");
-            for (auto &a : service.snapshot().results)
-                if (a.relative == "truncated tail.wav")
-                    require(a.state == "failed" && a.error.startsWith("Incomplete audio"),
-                            "Truncated WAV reports an actionable incomplete-audio error");
+            // Root counters are trigger-maintained and can lead the published result page by one
+            // refresh, so the row itself is awaited rather than read once (1 in ~45 runs flaked).
+            until(
+                [&]
+                {
+                    for (auto &a : service.snapshot().results)
+                        if (a.relative == "truncated tail.wav")
+                            return a.state == "failed" && a.error.startsWith("Incomplete audio");
+                    return false;
+                },
+                "Truncated WAV reports an actionable incomplete-audio error");
             const auto triage = service.search("status:attention");
             until(
                 [&]

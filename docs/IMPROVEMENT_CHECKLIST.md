@@ -8,7 +8,7 @@ Baseline `dc36f6b`. Plan: [IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md). Audit: [E2
 		✓  P2  UX        Banner expiry, AX label, triage, scan summary, 2nd window
 		✓  P3  Themes    4 themes + Match macOS, accent, interface size
 		✓  P4  Spec      AIFF, BWF, org backup, cache quota, pools, feedback, markers, CUE
-		✓  Verify        4 full gates on one build, native checks (2 intermittents open)
+		✓  Verify        3 consecutive 67/67 gates on one build; native checks
 ```
 
 ## P0 — Gate
@@ -73,6 +73,15 @@ Baseline `dc36f6b`. Plan: [IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md). Audit: [E2
 | Not observed natively | Rendered colours (screen capture blocked), alert body text (JUCE alert text is not exposed to AX), window activation of the owner |
 | Not run | Real Resolve marker placement (receiver session), AIFF/BWF in a receiving DAW, VoiceOver, listening, physical devices |
 
-**Gate status:** two consecutive 100% runs; no three consecutive. Two device-adjacent intermittents remain open (O12 `library_and_audio`, O13 `midi_responsiveness`) in addition to O10 (diagnostics only).
+**Gate status (superseded, see below):** two intermittents were open on that build.
+
+## Intermittents resolved (build: app `c01e30a2…`, tests `d98cf407…`)
+
+| Test | Root cause | Fix | Evidence |
+|---|---|---|---|
+| `library_and_audio` | Test race in the F1 regression check: root counters are trigger-maintained and can lead the published result page by one refresh, so the truncated row could still read "pending" | Await the row state in `until` instead of a single read | Failure captured 1/30 ("Truncated WAV reports…"); 40/40 after fix |
+| `midi_responsiveness` | macOS MIDIServer idle-exits ~5 s after its last client leaves. A process that connects in the 5.0–5.4 s window gets OSStatus -304, and the refusal lasts for that process (still -304 after 15 s of retries; a fresh process connects). In the gate, `multi_pad_device`'s audio helper was the last client | Tests: a `--midi-probe` child absorbs the first connection (`tests/MidiWarmup.h`) before the test's own client. App: the MIDI service records the status and arming reports "CoreMIDI is unavailable … Use Reconnect Audio", instead of failing silently | Window reproduced on demand (control probe -304); `midi_responsiveness` 3/3 and `midi_sequencing` 2/2 pass when started inside it |
+| Full gate | — | — | **Run 1: 67/67 · Run 2: 67/67 · Run 3: 67/67**, unchanged build hashes across all three |
+
 
 User state: no file under `~/Library/Application Support/SoundPlus` changed. All runs used isolated data under the build tree and the session scratchpad.

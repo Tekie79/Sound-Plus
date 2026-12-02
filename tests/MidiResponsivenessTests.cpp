@@ -1,4 +1,5 @@
 #include "AudioPlaybackService.h"
+#include "MidiWarmup.h"
 #include "AudioIPC.h"
 #include "MidiInput.h"
 #include "MidiModel.h"
@@ -50,9 +51,14 @@ struct Source
     SInt32 uid = 0;
     Source()
     {
-        require(MIDIClientCreate(CFSTR("SoundPlus responsiveness QA"), nullptr, nullptr, &client) == noErr &&
-                    MIDISourceCreate(client, CFSTR("SoundPlus latency virtual source"), &endpoint) == noErr,
-                "Create real owned CoreMIDI source");
+        require(sp::qa::warmMidiServer(), "CoreMIDI server accepts a probe client");
+        const auto made = sp::createMidiClient(CFSTR("SoundPlus responsiveness QA"), nullptr, nullptr, &client);
+        const auto source = made == noErr
+                                ? sp::createMidiSource(client, CFSTR("SoundPlus latency virtual source"), &endpoint)
+                                : made;
+        if (source != noErr)
+            std::cerr << "CoreMIDI OSStatus " << source << (made != noErr ? " (client)" : " (source)") << "\n";
+        require(source == noErr, "Create real owned CoreMIDI source");
         MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyUniqueID, &uid);
     }
     ~Source()

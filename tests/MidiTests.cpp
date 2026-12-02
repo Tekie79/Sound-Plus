@@ -1,4 +1,5 @@
 #include "MidiModel.h"
+#include "MidiWarmup.h"
 #include "NativeSampler.h"
 #include "DesignSession.h"
 #include "SourcePools.h"
@@ -458,8 +459,9 @@ void runMidiTests(const juce::File &base)
     // Real CoreMIDI virtual endpoint, controlled shared output clock. This is not a physical keyboard.
     MIDIClientRef midiClient = 0;
     MIDIEndpointRef source = 0;
-    check(MIDIClientCreate(CFSTR("SoundPlus MIDI controlled QA"), nullptr, nullptr, &midiClient) == noErr &&
-              MIDISourceCreate(midiClient, CFSTR("SoundPlus owned QA input"), &source) == noErr,
+    check(sp::qa::warmMidiServer(), "CoreMIDI server accepts a probe client");
+    check(sp::createMidiClient(CFSTR("SoundPlus MIDI controlled QA"), nullptr, nullptr, &midiClient) == noErr &&
+              sp::createMidiSource(midiClient, CFSTR("SoundPlus owned QA input"), &source) == noErr,
           "Create actual owned CoreMIDI virtual source");
     SInt32 uid = 0;
     MIDIObjectGetIntegerProperty(source, kMIDIPropertyUniqueID, &uid);

@@ -47,6 +47,7 @@ class MidiInputService
   private:
     InputTimelineClock &clock;
     MIDIClientRef client = 0;
+    OSStatus clientStatus = noErr; // Non-zero when CoreMIDI refused this process (see MidiClient.h).
     MIDIPortRef port = 0;
     MIDIEndpointRef endpoint = 0;
     mach_timebase_info_data_t timebase{};
