@@ -20,7 +20,7 @@ set(ORT_DIR "${CMAKE_SOURCE_DIR}/vendor/onnxruntime-1.22.1")
 if(NOT EXISTS "${ORT_DIR}/build/native/include/onnxruntime_cxx_api.h")
   message(FATAL_ERROR "Run python3 scripts/fetch_runtime.py to install the pinned native AI runtime")
 endif()
-juce_add_binary_data(NativePresets HEADER_NAME NativePresetsData.h NAMESPACE NativePresetData SOURCES resources/native-effects-presets.json resources/ucs-8.2.1.json resources/acoustic-ucs-v1.json)
+juce_add_binary_data(NativePresets HEADER_NAME NativePresetsData.h NAMESPACE NativePresetData SOURCES resources/native-effects-presets.json resources/ucs-8.2.1.json resources/acoustic-ucs-v1.json resources/descriptors-v1.json)
 juce_add_binary_data(ModelManifest HEADER_NAME ModelManifestData.h SOURCES resources/clap-model.json)
 file(GLOB SOUNDPLUS_ICON_SVGS CONFIGURE_DEPENDS resources/icons/lucide/*.svg resources/icons/custom/*.svg)
 juce_add_binary_data(SoundPlusIcons HEADER_NAME IconAssets.h NAMESPACE IconAssets SOURCES
@@ -32,7 +32,7 @@ add_library(soundplus_core STATIC
   src/HostedRack.cpp src/PluginProcessing.cpp src/PluginSession.cpp src/SourcePools.cpp src/SourcePerformance.cpp src/DesignPoolSession.cpp
   src/AcousticMetadata.cpp src/MetadataFields.cpp src/ChannelDetails.cpp src/ChannelLayout.cpp src/SurroundXY.cpp src/LayoutDesign.cpp src/Catalog.cpp src/LibraryService.cpp src/MacSources.mm src/AudioStream.cpp src/AudioIPC.cpp
   src/ModelPack.cpp src/AIProcess.cpp src/Waveform.cpp src/WaveformPreview.cpp src/Reference.cpp src/RetrievalIndex.cpp
-  src/ResolveSession.cpp src/ResolveSpots.cpp src/TimelineInterchange.cpp src/PictureReference.mm
+  src/ResolveSession.cpp src/ResolveSpots.cpp src/TimelineInterchange.cpp src/PictureReference.mm src/AcousticFeatures.cpp src/AudioDescriptors.cpp src/VoiceQuery.mm src/TaggedCopy.cpp
   src/PerformanceState.cpp src/MultiPad.cpp src/InsertChain.cpp src/DesignModel.cpp src/TrackModel.cpp src/AutomationWriter.cpp src/PerformTake.cpp src/TakeCapture.cpp src/DesignAudio.cpp src/DesignSession.cpp src/LiveInsertSession.cpp src/DesignTakeSession.cpp src/DesignRecovery.cpp src/DesignLive.cpp src/WorkspaceTransfer.cpp src/TransferFolder.mm src/AudioPlaybackService.cpp src/CanvasEditing.cpp src/IconRegistry.cpp)
 target_include_directories(soundplus_core PUBLIC src)
 target_compile_definitions(soundplus_core PUBLIC
@@ -43,7 +43,7 @@ target_link_libraries(soundplus_core PUBLIC SQLite::SQLite3
   "-lcurl" "-framework Security" "-framework CoreServices" "-framework Foundation" "-framework AVFoundation"
   "-framework CoreMedia" "-framework CoreVideo" "-framework QuartzCore")
 # M12 picture code uses ARC; the rest of the Objective-C++ keeps manual memory management.
-set_source_files_properties(src/PictureReference.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+set_source_files_properties(src/PictureReference.mm src/VoiceQuery.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 target_compile_options(soundplus_core PRIVATE -Wall -Wextra -Wpedantic)
 juce_add_gui_app(SoundPlus PRODUCT_NAME "SoundPlus" COMPANY_NAME "SoundPlus"
   VERSION "${PROJECT_VERSION}" BUILD_VERSION "${SOUNDPLUS_BUILD_NUMBER}"
@@ -132,6 +132,10 @@ if(BUILD_TESTING)
   target_sources(SoundPlusTests PRIVATE tests/PostAuditTests.cpp tests/ResolveLinkTests.cpp tests/PictureTests.mm)
   set_source_files_properties(tests/PictureTests.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
   add_test(NAME picture_reference COMMAND SoundPlusTests --picture "${CMAKE_BINARY_DIR}/picture-tests")
+  target_sources(SoundPlusTests PRIVATE tests/AcousticFeaturesTests.cpp tests/LibraryIntelligenceTests.cpp)
+  add_test(NAME library_intelligence COMMAND SoundPlusTests --library-intelligence "${CMAKE_BINARY_DIR}/library-intelligence")
+  set_tests_properties(library_intelligence PROPERTIES TIMEOUT 180)
+  add_test(NAME acoustic_features COMMAND SoundPlusTests --acoustic-features "${CMAKE_BINARY_DIR}/acoustic-feature-tests")
   add_test(NAME resolve_link COMMAND SoundPlusTests --resolve-link "${CMAKE_BINARY_DIR}/resolve-link" "${CMAKE_SOURCE_DIR}/tests/fake_resolve_bridge.py")
   add_test(NAME post_audit_improvements COMMAND SoundPlusTests --post-audit "${CMAKE_BINARY_DIR}/post-audit")
   add_test(NAME mixer_stems COMMAND SoundPlusTests --mixer-stems "${CMAKE_BINARY_DIR}/mixer-stems")

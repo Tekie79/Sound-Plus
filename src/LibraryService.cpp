@@ -6,6 +6,8 @@
 #include "AIProcess.h"
 #include "AudioIPC.h"
 #include "ClapRuntime.h"
+#include "AcousticFeatures.h"
+#include "AudioDescriptors.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <condition_variable>
 #include <deque>
@@ -92,7 +94,7 @@ struct LibraryService::Impl
     juce::File database;
     juce::File modelDirectory;
     std::unique_ptr<AIProcess> inference;
-    std::thread analysisWorker, semanticReader;
+    std::thread analysisWorker, semanticReader, featureWorker;
     std::atomic<bool> aiLoaded{false}, aiAnalyzing{false}, installCancelled{false}, indexWorking{false};
     std::atomic<bool> auditionActive{false};
     std::atomic<uint64_t> analysisGeneration{0};
@@ -168,6 +170,9 @@ struct LibraryService::Impl
         }
         writer = std::thread([this] { indexLoop(); });
         reader = std::thread([this] { searchLoop(); });
+        // M13 measured properties. Off during capacity benchmarks so they time only indexing/search.
+        if (performance.expectedFiles <= 0 && !juce::SystemStats::getEnvironmentVariable("SOUNDPLUS_NO_FEATURES", {}).isNotEmpty())
+            featureWorker = std::thread([this] { featureLoop(); });
         if (inference)
         {
             analysisWorker = std::thread([this] { analysisLoop(); });
@@ -190,6 +195,86 @@ struct LibraryService::Impl
             analysisWorker.join();
         if (semanticReader.joinable())
             semanticReader.join();
+        if (featureWorker.joinable())
+            featureWorker.join();
+    }
+    // Measures pending recordings one at a time at background QoS; pauses with indexing and while
+    // auditioning. Reads only the source; writes only derived rows.
+    void featureLoop()
+    {
+        pthread_set_qos_class_self_np(QOS_CLASS_BACKGROUND, 0);
+        while (!initialized && !stopping)
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        try
+        {
+            Catalog db(database);
+            while (!stopping)
+            {
+                if (pauseRequested || auditionActive)
+                {
+                    std::unique_lock lock(mutex);
+                    wake.wait_for(lock, std::chrono::milliseconds(250));
+                    continue;
+                }
+                auto pending = db.pendingFeatures(4);
+                if (pending.empty())
+                {
+                    std::unique_lock lock(mutex);
+                    wake.wait_for(lock, std::chrono::seconds(2));
+                    continue;
+                }
+                for (const auto &asset : pending)
+                {
+                    if (stopping || pauseRequested)
+                        break;
+                    const auto layout =
+                        asset.layoutOverride.id.isNotEmpty() ? asset.layoutOverride : asset.detectedChannels;
+                    try
+                    {
+                        auto features = measureAcousticFeatures(juce::File(asset.path), layout.roles,
+                                                                [this] { return stopping.load() || pauseRequested.load(); });
+                        db.storeFeatures(asset, &features);
+                    }
+                    catch (const std::exception &e)
+                    {
+                        if (stopping || pauseRequested)
+                            break;
+                        db.storeFeatures(asset, nullptr, juce::String::fromUTF8(e.what()));
+                    }
+                }
+                // Captions for measured recordings whose audio embeddings are complete (AI model only).
+                if (!descriptorBank().empty())
+                    for (const auto &asset : db.pendingCaptions(modelId(), preprocessingId(), 8))
+                    {
+                        if (stopping || pauseRequested)
+                            break;
+                        auto windows = db.acousticWindows(asset, modelId(), preprocessingId(),
+                                                          [this] { return stopping.load(); });
+                        if (windows.empty())
+                            continue;
+                        auto ranked = rankDescriptors(windows, descriptorBank());
+                        const auto f = db.featuresFor(asset.id);
+                        juce::StringArray measured;
+                        if (f.isObject() && f.hasProperty("lufs"))
+                        {
+                            measured.add(f["attack"].toString() + " attack");
+                            measured.add(f["tail"].toString() == "none" ? juce::String("no tail")
+                                                                        : f["tail"].toString() + " tail");
+                            if ((bool)f["loopable"])
+                                measured.add("loopable");
+                        }
+                        auto caption = ranked.caption(measured);
+                        db.storeCaption(asset, caption.isEmpty() ? juce::String("(no clear description)") : caption,
+                                        ranked.toJson());
+                    }
+                ++version; // Feature filters and words may now match: refresh the current search.
+                std::lock_guard lock(mutex);
+                notifyLocked();
+            }
+        }
+        catch (const std::exception &)
+        {
+        }
     }
     void notifyLocked()
     {

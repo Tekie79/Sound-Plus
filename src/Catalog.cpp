@@ -7,6 +7,7 @@
 #include "MacSources.h"
 #include "Performance.h"
 #include "FileSync.h"
+#include "AcousticFeatures.h"
 #include <sys/stat.h>
 #include <stdexcept>
 #include <filesystem>
@@ -173,6 +174,144 @@ int64_t firstNonFiniteFrame(juce::AudioFormatReader &reader, int64_t maximumByte
         }
     }
     return -1;
+}
+std::vector<Asset> Catalog::pendingFeatures(int limit)
+{
+    std::vector<Asset> out;
+    Statement s(db, ("SELECT " + juce::String(columns) +
+                     " FROM assets a JOIN roots r ON r.id=a.root_id WHERE a.state='ready' AND a.online=1 AND "
+                     "NOT EXISTS(SELECT 1 FROM acoustic_features f WHERE f.asset=a.id AND f.revision=a.revision) "
+                     "ORDER BY a.rowid LIMIT ?")
+                        .toRawUTF8());
+    s.bind(1, (int64_t)limit);
+    while (s.step())
+        out.push_back(readAsset(s));
+    return out;
+}
+void Catalog::storeFeatures(const Asset &a, const AcousticFeatures *f, const juce::String &error)
+{
+    // Only the revision that was measured is stored; a newer revision stays pending.
+    Statement s(db, "INSERT OR REPLACE INTO acoustic_features(asset,revision,lufs,lra,true_peak,sample_peak,attack_ms,"
+                    "decay20_ms,decay40_ms,centroid,flatness,loop_score,seconds,partial,pcm_digest,attack,tail,tonal,"
+                    "loopable,caption,descriptors,error) SELECT id,revision,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
+                    "COALESCE((SELECT caption FROM acoustic_features WHERE asset=?),''),"
+                    "COALESCE((SELECT descriptors FROM acoustic_features WHERE asset=?),''),? "
+                    "FROM assets WHERE id=? AND revision=?");
+    auto real = [&](int n, double v)
+    {
+        if (std::isfinite(v))
+            sqlite3_bind_double(s.s, n, v);
+        else
+            sqlite3_bind_null(s.s, n);
+    };
+    const AcousticFeatures none;
+    const auto &v = f ? *f : none;
+    real(1, v.integratedLufs);
+    real(2, v.loudnessRange);
+    real(3, v.truePeakDbtp);
+    real(4, v.samplePeakDbfs);
+    real(5, v.attackMs);
+    real(6, v.decay20Ms);
+    real(7, v.decay40Ms);
+    real(8, v.centroidHz);
+    real(9, v.flatness);
+    real(10, v.loopScore);
+    real(11, v.seconds);
+    s.bind(12, (int64_t)(v.partial ? 1 : 0));
+    s.bind(13, v.pcmDigest);
+    // Silent recordings have no meaningful envelope or spectrum: leave every class empty.
+    const bool audible = f && std::isfinite(v.integratedLufs);
+    s.bind(14, audible ? v.attackClass() : juce::String());
+    s.bind(15, audible ? v.tailClass() : juce::String());
+    s.bind(16, audible ? v.tonalClass() : juce::String());
+    s.bind(17, (int64_t)(audible && v.loopable() ? 1 : 0));
+    s.bind(18, a.id);
+    s.bind(19, a.id);
+    s.bind(20, error);
+    s.bind(21, a.id);
+    s.bind(22, a.revision);
+    begin(); // Row + search terms change together.
+    try
+    {
+        s.step();
+        if (metadataSchema)
+            indexMetadata(a); // Feature words and captions become plain-search terms.
+        commit();
+    }
+    catch (...)
+    {
+        rollback();
+        throw;
+    }
+}
+void Catalog::storeCaption(const Asset &a, const juce::String &caption, const juce::var &descriptors)
+{
+    Statement s(db, "UPDATE acoustic_features SET caption=?,descriptors=? WHERE asset=? AND revision=?");
+    s.bind(1, caption);
+    s.bind(2, juce::JSON::toString(descriptors, true));
+    s.bind(3, a.id);
+    s.bind(4, a.revision);
+    s.step();
+    if (metadataSchema)
+        indexMetadata(a);
+}
+std::vector<Asset> Catalog::pendingCaptions(const juce::String &model, const juce::String &preprocessing, int limit)
+{
+    // Measured, not yet captioned, and with complete audio embeddings in the current space.
+    std::vector<Asset> out;
+    Statement s(db, ("SELECT " + juce::String(columns) +
+                     " FROM assets a JOIN roots r ON r.id=a.root_id JOIN acoustic_features f ON f.asset=a.id AND "
+                     "f.revision=a.revision WHERE f.caption='' AND f.error='' AND a.online=1 AND EXISTS(SELECT 1 FROM "
+                     "analysis_jobs j WHERE j.asset_id=a.id AND j.revision=a.revision AND j.model=? AND "
+                     "j.preprocessing=? AND j.state='complete') ORDER BY a.rowid LIMIT ?")
+                        .toRawUTF8());
+    s.bind(1, model);
+    s.bind(2, preprocessing);
+    s.bind(3, (int64_t)limit);
+    while (s.step())
+        out.push_back(readAsset(s));
+    return out;
+}
+juce::var Catalog::featuresFor(const juce::String &id)
+{
+    // Read-only connections may open before the writer creates the table: no table = no features.
+    try
+    {
+        return featuresForUnchecked(id);
+    }
+    catch (const QueryCancelled &)
+    {
+        throw;
+    }
+    catch (const std::exception &)
+    {
+        return {};
+    }
+}
+juce::var Catalog::featuresForUnchecked(const juce::String &id)
+{
+    Statement s(db, "SELECT f.lufs,f.lra,f.true_peak,f.attack_ms,f.decay40_ms,f.centroid,f.attack,f.tail,f.tonal,"
+                    "f.loopable,f.caption,f.partial,f.error,f.pcm_digest,(SELECT count(*) FROM acoustic_features d "
+                    "WHERE d.pcm_digest=f.pcm_digest AND f.pcm_digest<>'') FROM acoustic_features f JOIN assets a ON "
+                    "a.id=f.asset AND a.revision=f.revision WHERE f.asset=?");
+    s.bind(1, id);
+    if (!s.step())
+        return {};
+    auto o = juce::var(new juce::DynamicObject());
+    auto *p = o.getDynamicObject();
+    const char *reals[]{"lufs", "lra", "truePeak", "attackMs", "decay40Ms", "centroidHz"};
+    for (int i = 0; i < 6; ++i)
+        if (sqlite3_column_type(s.s, i) != SQLITE_NULL)
+            p->setProperty(reals[i], s.real(i));
+    p->setProperty("attack", s.str(6));
+    p->setProperty("tail", s.str(7));
+    p->setProperty("tonal", s.str(8));
+    p->setProperty("loopable", s.integer(9) != 0);
+    p->setProperty("caption", s.str(10));
+    p->setProperty("partial", s.integer(11) != 0);
+    p->setProperty("error", s.str(12));
+    p->setProperty("exactCopies", (juce::int64)std::max<int64_t>(0, s.integer(14) - 1));
+    return o;
 }
 juce::String feedbackQuery(const juce::String &q)
 {
@@ -528,6 +667,18 @@ Catalog::Catalog(const juce::File &file, bool readOnly, std::function<void()> be
         // Local relevance feedback (never sent anywhere). Additive table, so no schema version change.
         exec("CREATE TABLE IF NOT EXISTS search_feedback(query TEXT NOT NULL,asset TEXT NOT NULL,value INTEGER NOT "
              "NULL,updated INTEGER NOT NULL,PRIMARY KEY(query,asset))");
+        // M13 measured properties (derived, regenerable). Additive; dropped when the source revision changes.
+        exec(R"SQL(CREATE TABLE IF NOT EXISTS acoustic_features(asset TEXT PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+            revision INTEGER NOT NULL,lufs REAL,lra REAL,true_peak REAL,sample_peak REAL,attack_ms REAL,decay20_ms REAL,
+            decay40_ms REAL,centroid REAL,flatness REAL,loop_score REAL,seconds REAL,partial INTEGER NOT NULL DEFAULT 0,
+            pcm_digest TEXT NOT NULL DEFAULT '',attack TEXT NOT NULL DEFAULT '',tail TEXT NOT NULL DEFAULT '',
+            tonal TEXT NOT NULL DEFAULT '',loopable INTEGER NOT NULL DEFAULT 0,caption TEXT NOT NULL DEFAULT '',
+            descriptors TEXT NOT NULL DEFAULT '',error TEXT NOT NULL DEFAULT '');
+          CREATE INDEX IF NOT EXISTS acoustic_digest ON acoustic_features(pcm_digest);
+          CREATE TABLE IF NOT EXISTS smart_collections(id TEXT PRIMARY KEY,name TEXT NOT NULL,query TEXT NOT NULL,
+            root TEXT NOT NULL DEFAULT '',position INTEGER NOT NULL DEFAULT 0);
+          CREATE TRIGGER IF NOT EXISTS acoustic_features_invalidate AFTER UPDATE OF revision ON assets
+            WHEN old.revision<>new.revision BEGIN DELETE FROM acoustic_features WHERE asset=new.id; END;)SQL");
     }
     catch (...)
     {

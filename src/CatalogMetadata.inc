@@ -50,6 +50,8 @@ juce::var Catalog::describeMetadata(const String &id)
     setMeta(result, "origins", origin);
     auto attributes = metaObject();
     setMeta(result, "attributes", attributes);
+    if (auto features = featuresFor(id); features.isObject())
+        setMeta(result, "features", features);
     if (!metadataSchema)
         return result;
     Statement s(db, "SELECT derived,embedded,overrides,provider,review,rejected,revision,(SELECT revision "
@@ -114,6 +116,27 @@ void Catalog::indexMetadata(const Asset &a)
     if (auto *raw = m["raw"].getDynamicObject())
         for (auto &p : raw->getProperties())
             terms.add(p.value.toString());
+    {
+        // M13: measured-property words and the audio caption are plain-search terms.
+        Statement words(db, "SELECT attack,tail,tonal,loopable,caption,lufs IS NULL FROM acoustic_features f JOIN "
+                            "assets a ON a.id=f.asset AND a.revision=f.revision WHERE f.asset=? AND f.error=''");
+        words.bind(1, a.id);
+        if (words.step())
+        {
+            if (words.integer(5) != 0)
+                terms.add("silent");
+            else
+            {
+                terms.add(words.str(0) + " attack");
+                terms.add(words.str(1) == "none" ? juce::String("no tail") : words.str(1) + " tail");
+                terms.add(words.str(2));
+                if (words.integer(3) != 0)
+                    terms.add("loopable loop");
+            }
+            if (!words.str(4).startsWith("(")) // "(no clear description)" marks done, not searchable words.
+                terms.add(words.str(4));
+        }
+    }
     Statement f(db, "INSERT OR REPLACE INTO metadata_fts(rowid,terms) SELECT rowid,? FROM assets WHERE id=?");
     f.bind(1, terms.joinIntoString(" "));
     f.bind(2, a.id);
@@ -217,6 +240,51 @@ String Catalog::metadataWhere(const String &q, const String &root)
                    String(k == "review" ? "z.review=1"
                                         : "json_extract(z.provider,'$.sourceRevision')=a.revision") +
                    ")";
+        else if (k == "lufs" || k == "peak" || k == "lra")
+        {
+            // lufs:<-20  lufs:>-30  peak:>-1  lra:<6  (measured; unmeasured recordings never match)
+            const auto op = value.substring(0, 1);
+            const auto number = value.substring(1).trim();
+            if ((op != "<" && op != ">") || !number.containsOnly("-0123456789.") || number.isEmpty())
+            {
+                sql += " AND 0";
+                continue;
+            }
+            const auto column = k == "lufs" ? "f.lufs" : k == "peak" ? "f.true_peak" : "f.lra";
+            sql += " AND EXISTS(SELECT 1 FROM acoustic_features f WHERE f.asset=a.id AND f.revision=a.revision AND " +
+                   String(column) + op + String(number.getDoubleValue(), 3) + ")";
+        }
+        else if (k == "attack" || k == "tail" || k == "tonal" || k == "loop")
+        {
+            auto v = value.toLowerCase();
+            const bool known = (k == "attack" && (v == "hard" || v == "medium" || v == "soft")) ||
+                               (k == "tail" && (v == "none" || v == "short" || v == "long")) ||
+                               (k == "tonal" && (v == "tonal" || v == "mixed" || v == "noisy" || v == "yes" || v == "no")) ||
+                               (k == "loop" && (v == "yes" || v == "no"));
+            if (!known)
+            {
+                sql += " AND 0";
+                continue;
+            }
+            String test = k == "loop"    ? String("f.loopable=") + (v == "yes" ? "1" : "0")
+                          : k == "tonal" ? (v == "yes" ? String("f.tonal='tonal'")
+                                            : v == "no" ? String("f.tonal='noisy'")
+                                                        : "f.tonal=" + quoted(v))
+                                         : "f." + k + "=" + quoted(v);
+            sql += " AND EXISTS(SELECT 1 FROM acoustic_features f WHERE f.asset=a.id AND f.revision=a.revision AND " +
+                   test + ")";
+        }
+        else if (k == "duplicates")
+        {
+            // duplicates:exact — every recording whose audio (PCM digest) appears more than once.
+            if (value.toLowerCase() != "exact")
+            {
+                sql += " AND 0";
+                continue;
+            }
+            sql += " AND EXISTS(SELECT 1 FROM acoustic_features f WHERE f.asset=a.id AND f.revision=a.revision AND "
+                   "f.pcm_digest<>'' AND (SELECT count(*) FROM acoustic_features g WHERE g.pcm_digest=f.pcm_digest)>1)";
+        }
         else if (k == "status")
         {
             // Triage view: "attention" collects everything a user must act on.
@@ -632,6 +700,23 @@ var Catalog::exportOrganization()
             overrideRows.add(r);
         }
     }
+    juce::Array<var> smartRows;
+    try
+    {
+        Statement s(db, "SELECT id,name,query,root FROM smart_collections ORDER BY position,name");
+        while (s.step())
+        {
+            auto r = var(new juce::DynamicObject);
+            for (int i = 0; i < 4; ++i)
+                r.getDynamicObject()->setProperty(std::array<const char *, 4>{"id", "name", "query", "root"}[(size_t)i],
+                                                  s.str(i));
+            smartRows.add(r);
+        }
+    }
+    catch (const std::exception &)
+    {
+    }
+    o->setProperty("smart", smartRows); // M13; optional on import (older backups have none).
     o->setProperty("collections", collectionRows);
     o->setProperty("references", referenceRows);
     o->setProperty("members", memberRows);
@@ -721,6 +806,21 @@ String Catalog::importOrganization(const var &doc)
             s.step();
             membersAdded += sqlite3_changes(db) > 0;
         }
+        if (auto *smart = doc["smart"].getArray())
+            for (auto &c : *smart)
+            {
+                metaRequire(c["id"].toString().isNotEmpty() && c["name"].toString().trim().isNotEmpty() &&
+                                c["query"].toString().trim().isNotEmpty(),
+                            "Invalid smart collection in backup");
+                Statement s(db, "INSERT OR IGNORE INTO smart_collections(id,name,query,root,position) VALUES(?,?,?,?,"
+                                "COALESCE((SELECT max(position)+1 FROM smart_collections),0))");
+                s.bind(1, c["id"].toString());
+                s.bind(2, c["name"].toString().substring(0, 120));
+                s.bind(3, c["query"].toString().substring(0, 1000));
+                s.bind(4, c["root"].toString());
+                s.step();
+                collectionsAdded += sqlite3_changes(db) > 0;
+            }
         juce::Array<var> rows;
         if (metadataSchema)
             for (auto &r : *doc["overrides"].getArray())

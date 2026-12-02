@@ -12,6 +12,7 @@
 #include "CacheQuota.h"
 #include "ResolveLinkController.h"
 #include "PictureController.h"
+#include "VoiceQuery.h"
 class Workstation final : public juce::Component,public juce::DragAndDropContainer,private juce::Timer,
                           private juce::DarkModeSettingListener
 {
@@ -770,6 +771,27 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
                 [safe, report, otio] { if (safe) safe->exportResolveTimeline(otio, report); }});
         commands.push_back({"Resolve: Replace last placement with new version", [safe]
             { if (safe) safe->replaceLastPlacement(); }});
+        // M13 search by voice (needs the local AI model for sound similarity).
+        commands.push_back({"Library: Search by voice (record 4 s)", [safe, report]
+            {
+                if (!safe)
+                    return;
+                safe->chooseWorkspace(Workspace::library);
+                auto take = safe->catalogFile.getSiblingFile("voice-query.wav");
+                safe->library.setStatusNote("Recording 4 s voice sketch…");
+                sp::recordVoiceQuery(take, 4.0, [safe, take](bool ok, juce::String error)
+                {
+                    if (!safe)
+                        return;
+                    if (!ok)
+                    {
+                        safe->library.setStatusNote(error);
+                        return;
+                    }
+                    safe->library.setStatusNote("Searching sounds like your voice sketch");
+                    safe->library.searchByExampleFile(take);
+                });
+            }});
         // M12 picture reference and spotting.
         commands.push_back({juce::String::fromUTF8("Picture: Open video file…"), [safe, report]
             { if (safe) safe->openPictureFile(report); }});

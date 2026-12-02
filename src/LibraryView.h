@@ -58,6 +58,15 @@ class LibraryView final : public juce::Component,
     LibraryService &catalogService() { return library; }
     std::vector<std::pair<juce::String, juce::String>> generationCollections() const { return collectionChoices(); }
     void showGenerated(const Asset &);
+    // M13: search by example with an external file (e.g. a recorded voice sketch).
+    void searchByExampleFile(const juce::File &);
+    // A transient status line (e.g. voice recording progress), shown like the scan summary.
+    void setStatusNote(const juce::String &note)
+    {
+        scanSummary = note;
+        scanSummaryUntil = juce::Time::getMillisecondCounterHiRes() + 8000;
+        status.setText(note, juce::dontSendNotification);
+    }
     void focusSearch()
     {
         search.grabKeyboardFocus();

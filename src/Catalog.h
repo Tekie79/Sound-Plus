@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_core/juce_core.h>
 namespace juce { class AudioFormatReader; }
+namespace sp { struct AcousticFeatures; }
 #include <sqlite3.h>
 #include "ChannelLayout.h"
 #include <vector>
@@ -55,9 +56,15 @@ struct LibraryCollection
     juce::String id, parent, name;
     int position = 0, members = 0;
 };
+// M13: a saved search shown in the sidebar; selecting it re-runs the query live.
+struct SmartCollection
+{
+    juce::String id, name, query, root;
+};
 struct CollectionState
 {
     std::vector<LibraryCollection> nodes;
+    std::vector<SmartCollection> smart;
     int favorites = 0, recent = 0;
     bool canUndo = false, canRedo = false;
     uint64_t version = 0;
@@ -173,6 +180,12 @@ class Catalog
     juce::var exportOrganization();
     // Local relevance feedback for AI search: +1 good / -1 poor per (normalized query, asset).
     // value 0 removes one rating; an empty asset with value 0 clears all feedback.
+    // M13 measured properties and captions (derived; regenerated when the source revision changes).
+    std::vector<Asset> pendingFeatures(int limit);
+    void storeFeatures(const Asset &, const AcousticFeatures *, const juce::String &error = {});
+    std::vector<Asset> pendingCaptions(const juce::String &model, const juce::String &preprocessing, int limit);
+    void storeCaption(const Asset &, const juce::String &caption, const juce::var &descriptors);
+    juce::var featuresFor(const juce::String &id);
     std::map<juce::String, int> searchFeedback(const juce::String &query);
     void setSearchFeedback(const juce::String &query, const juce::String &asset, int value);
     juce::String importOrganization(const juce::var &);
@@ -246,6 +259,7 @@ class Catalog
 
   private:
     void backupBeforeMigration(const juce::File &catalog, int64_t schemaVersion);
+    juce::var featuresForUnchecked(const juce::String &id);
     juce::String activeScope, semanticFilter;
     bool scopedBrowse = false;
     juce::String referenceWhere(const juce::String &, const juce::String &);

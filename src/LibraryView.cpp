@@ -1,4 +1,5 @@
 #include "MetadataFields.h"
+#include "TaggedCopy.h"
 #include "AcousticMetadata.h"
 #include "LibraryView.h"
 #include "ChannelDetails.h"
@@ -2076,6 +2077,31 @@ void LibraryView::updateRecordingDetails()
                 field(k, m["provider"][k].toString());
         }
     }
+    if (header && header->catalogMetadata["features"].isObject())
+    {
+        // M13 measured properties (derived from the source; refreshed when it changes).
+        const auto &f = header->catalogMetadata["features"];
+        group("Measured");
+        if (f["error"].toString().isNotEmpty())
+            field("Measurement", f["error"].toString());
+        else
+        {
+            auto number = [&](const char *key, const char *unit, int digits = 1)
+            { return f.hasProperty(key) ? juce::String((double)f[key], digits) + unit : juce::String("silent"); };
+            field("Loudness", number("lufs", " LUFS") + juce::String::fromUTF8(" · LRA ") +
+                                  juce::String((double)f["lra"], 1) + " LU");
+            field("True peak", number("truePeak", " dBTP"));
+            field("Attack / tail", f["attack"].toString() + " (" + juce::String((double)f["attackMs"], 0) + " ms) / " +
+                                       f["tail"].toString() + " (" + juce::String((double)f["decay40Ms"], 0) + " ms)");
+            field("Character", f["tonal"].toString() + ((bool)f["loopable"] ? juce::String::fromUTF8(" · loopable") : ""));
+            if (f["caption"].toString().isNotEmpty() && !f["caption"].toString().startsWith("("))
+                field("Sounds like", f["caption"].toString() + " (AI, unverified)");
+            if ((juce::int64)f["exactCopies"] > 0)
+                field("Exact copies", juce::String((juce::int64)f["exactCopies"]) + " elsewhere (search duplicates:exact)");
+            if ((bool)f["partial"])
+                field("Note", "Measured over the first 30 minutes");
+        }
+    }
     group("Audio");
     field("Duration", a.duration > 0 ? juce::String(a.duration, 3) + " s" : juce::String());
     field("Sample rate", a.sampleRate > 0 ? juce::String(a.sampleRate) + " Hz" : juce::String());
@@ -2638,6 +2664,14 @@ void LibraryView::chooseReference()
                                           safe->submitReference(ref);
                                       }
                                   });
+}
+void LibraryView::searchByExampleFile(const juce::File &file)
+{
+    AudioReference ref;
+    ref.source.path = file.getFullPathName();
+    ref.external = true;
+    referenceSelected = false;
+    submitReference(ref);
 }
 void LibraryView::useSelectionAsReference()
 {

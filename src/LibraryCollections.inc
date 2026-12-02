@@ -23,6 +23,12 @@ void LibraryView::rebuildNavigation()
             }
     };
     visit({}, 0);
+    if (!snapshot.organization.smart.empty())
+    {
+        navigationRows.push_back({"heading", "smart", "Smart Collections", 0, 0, false});
+        for (auto &smart : snapshot.organization.smart)
+            navigationRows.push_back({"smart", smart.id, smart.name, 0, 0, false});
+    }
     navigationRows.push_back({"heading", {}, "Sources", 0, 0, false});
     navigationRows.push_back({"source", {}, "All sources", 0, totalSources, false});
     for (auto &r : snapshot.roots)
@@ -49,6 +55,18 @@ void LibraryView::chooseNavigation(int n)
     if (!juce::isPositiveAndBelow(n, (int)navigationRows.size()))
         return;
     auto &r = navigationRows[(size_t)n];
+    if (r.kind == "smart")
+    {
+        // A smart collection is its saved search, re-run live over the whole library (or its source).
+        for (auto &smart : snapshot.organization.smart)
+            if (smart.id == r.id)
+            {
+                selectCollectionScope({});
+                rootFilter = smart.root;
+                search.setText(smart.query, juce::sendNotification);
+            }
+        return;
+    }
     if (r.kind == "scope")
         selectCollectionScope(r.id);
     else if (r.kind == "source" && rootFilter != r.id)
@@ -521,6 +539,90 @@ void LibraryView::collectionMenu(bool selection, const juce::String &node, juce:
                     safe->collectionMenu(false, id);
             });
     menu.addSeparator();
+    if (selection && !selectedBookmarks().empty())
+        add(menu, juce::String::fromUTF8("Export Tagged Copies…"),
+            [safe]
+            {
+                if (!safe)
+                    return;
+                auto items = safe->selectedBookmarks();
+                safe->chooser = std::make_unique<juce::FileChooser>("Folder for tagged copies (originals are not changed)",
+                                                                    juce::File(), "*", true);
+                safe->chooser->launchAsync(
+                    juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                    [safe, items](const juce::FileChooser &c)
+                    {
+                        if (!safe || c.getResult() == juce::File())
+                            return;
+                        const auto folder = c.getResult();
+                        const auto db = safe->library.catalogFile();
+                        safe->setStatusNote("Writing " + juce::String((int)items.size()) + " tagged copies…");
+                        juce::Thread::launch([safe, items, folder, db]
+                        {
+                            int written = 0;
+                            juce::String error;
+                            for (auto &item : items)
+                                try
+                                {
+                                    auto fields = Catalog(db, true).describeMetadata(item.asset.id)["fields"];
+                                    writeTaggedCopy(juce::File(item.asset.path), fields, folder,
+                                                    juce::File(item.asset.name).getFileNameWithoutExtension());
+                                    ++written;
+                                }
+                                catch (const std::exception &e)
+                                {
+                                    error = item.asset.name + ": " + juce::String::fromUTF8(e.what());
+                                }
+                            juce::MessageManager::callAsync([safe, written, error, n = (int)items.size()]
+                            {
+                                if (safe)
+                                    safe->setStatusNote(juce::String(written) + " of " + juce::String(n) +
+                                                        " tagged copies written (verified)" +
+                                                        (error.isEmpty() ? juce::String() : ". " + error));
+                            });
+                        });
+                    });
+            });
+    if (search.getText().trim().isNotEmpty())
+        add(menu, juce::String::fromUTF8("Save Search as Smart Collection…"),
+            [safe]
+            {
+                if (!safe)
+                    return;
+                auto *prompt = new juce::AlertWindow("Save Search as Smart Collection",
+                                                     "Name for \"" + safe->search.getText().trim() + "\"",
+                                                     juce::MessageBoxIconType::NoIcon);
+                prompt->addTextEditor("name", safe->search.getText().trim().substring(0, 60));
+                prompt->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
+                prompt->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+                prompt->enterModalState(true, juce::ModalCallbackFunction::create([safe, prompt](int ok)
+                {
+                    if (!safe || !ok)
+                        return;
+                    CollectionEdit e;
+                    e.action = "smart-add";
+                    e.name = prompt->getTextEditorContents("name");
+                    e.parent = safe->search.getText();
+                    e.id = safe->rootFilter;
+                    safe->submitCollectionEdit(std::move(e));
+                }), true);
+            });
+    if (!snapshot.organization.smart.empty())
+    {
+        juce::PopupMenu remove;
+        for (auto &smart : snapshot.organization.smart)
+            add(remove, smart.name,
+                [safe, id = smart.id]
+                {
+                    if (!safe)
+                        return;
+                    CollectionEdit e;
+                    e.action = "smart-remove";
+                    e.id = id;
+                    safe->submitCollectionEdit(std::move(e));
+                });
+        menu.addSubMenu("Delete Smart Collection", remove);
+    }
     // LIB-08: the organization (collections, favorites, tag edits) as a portable backup file.
     for (bool restore : {false, true})
         add(menu, juce::String::fromUTF8(restore ? "Restore Organization…" : "Back Up Organization…"),

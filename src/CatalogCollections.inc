@@ -268,6 +268,19 @@ CollectionState Catalog::collections()
     state.recent = (int)counts.integer(1);
     state.canUndo = counts.integer(2) != 0;
     state.canRedo = counts.integer(3) != 0;
+    try // Read-only connections can predate the writer creating this M13 table.
+    {
+        Statement smart(db, "SELECT id,name,query,root FROM smart_collections ORDER BY position,name");
+        while (smart.step())
+            state.smart.push_back({smart.str(0), smart.str(1), smart.str(2), smart.str(3)});
+    }
+    catch (const QueryCancelled &)
+    {
+        throw;
+    }
+    catch (const std::exception &)
+    {
+    }
     return state;
 }
 juce::String Catalog::ensureReference(const BookmarkRequest &item)
@@ -356,6 +369,29 @@ void Catalog::applyCollectionPatch(const juce::var &patch)
 }
 void Catalog::editCollections(const CollectionEdit &edit)
 {
+    if (edit.action == "smart-add" || edit.action == "smart-remove")
+    {
+        if (edit.action == "smart-add")
+        {
+            const auto name = edit.name.trim();
+            if (name.isEmpty() || name.length() > 120 || edit.parent.trim().isEmpty() || edit.parent.length() > 1000)
+                throw std::runtime_error("A smart collection needs a name and a search");
+            Statement s(db, "INSERT INTO smart_collections(id,name,query,root,position) VALUES(?,?,?,?,"
+                            "COALESCE((SELECT max(position)+1 FROM smart_collections),0))");
+            s.bind(1, juce::Uuid().toString());
+            s.bind(2, name);
+            s.bind(3, edit.parent.trim()); // The saved query.
+            s.bind(4, edit.id);            // Optional source filter.
+            s.step();
+        }
+        else
+        {
+            Statement s(db, "DELETE FROM smart_collections WHERE id=?");
+            s.bind(1, edit.id);
+            s.step();
+        }
+        return;
+    }
     if (edit.items.size() > 4096)
         throw std::runtime_error("Choose at most 4096 items per metadata action");
     begin();
