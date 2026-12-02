@@ -20,6 +20,9 @@ Checks that automated tests, native UI scripting and throwaway-project receiver 
 | UT-SYNC-02 | M10 | Live marker sync while an editor works | Unit and receiver tests cover add/move/remove; concurrent edits by a person are not tested | Turn on live marker sync and add or move markers in Resolve while placing spots in SoundPlus. Check nothing is lost or duplicated | Open |
 | UT-SYNC-03 | M12 | Output-latency compensated picture (seen vs heard) | Compensation uses the device-reported latency; perception needs a person or instrument | With a sync-pop/flash reel, compare picture and sound with compensation (default). Note any residual offset | Open |
 | UT-SYNC-04 | M10 | Playback lock in future Resolve builds or via MIDI timecode | Resolve 21.1.2 does not report the moving playhead during playback, and no MTC source exists on this Mac | Re-test chase after Resolve updates. If an MTC source becomes available (e.g. via the IAC bus), evaluate an MTC chase | Open |
+| UT-M16-01 | M16 | Listening quality of every design tool | Numeric tests prove frequencies, lengths and envelopes, not how they sound | Run each tool on real material (dialogue, impacts, ambience, music); note artefacts such as stretch smearing, vocoder phasiness or Doppler realism, and good default parameters | Open |
+| UT-M16-02 | M16 | 5.1 upmix on a real surround monitor | Fold-down is exact (−148 dB), but image and envelopment need ears and a 5.1 room | Upmix stereo ambiences and music; check centre stability, surround envelopment and the stereo fold-down | Open |
+| UT-M16-03 | M16 | Tools on long clips (up to 10 min) | Tests used seconds-long material | Run stretch, cross-synthesis and reverse reverb on 5–10 min clips; note time taken and memory use | Open |
 
 ## Earlier open qualification (from the E2E audit and M09)
 

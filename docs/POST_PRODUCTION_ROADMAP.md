@@ -3,13 +3,13 @@
 Baseline `26ca948` on `feature/m08-1-acoustic-m09-prep` (clean gate: three consecutive 67/67 runs). This is a **technical plan, not implemented**. It extends the existing native JUCE/C++ app, its helper processes and the Resolve bridge. The goal is faster sound search, organization, editing and design, and tighter work with DaVinci Resolve in post.
 
 ```text
-		○  M10  Resolve link    Two-way markers/playhead, OTIO/FCPXML, versioned replace
+		✓  M10  Resolve link    Two-way markers/playhead, OTIO/FCPXML, versioned replace
 		○  M11  Captions        Multi-language transcription, sound-event captions, SRT → Resolve
-		○  M12  Picture         Proxy video, timecode-locked preview, cut/hit spotting
-		○  M13  Search AI       Library captions, measured properties, smart collections, voice query
+		✓  M12  Picture         Proxy video, timecode-locked preview, cut/hit spotting
+		✓  M13  Search AI       Library captions, measured properties, smart collections, voice query
 		○  M14  Shot AI         Frame understanding → per-marker sound suggestions, generation fallback
 		○  M15  Repair+deliver  Denoise/dialogue isolation, loudness specs, delivery pack, licence report
-		○  M16  Design tools    Impact stacker, Doppler pass-by, loop builder, stereo→5.1 upmix
+		✓  M16  Design tools    Impact stacker, Doppler, loop, upmix + stretch/pitch/reverse-reverb/vocoder/tape/shift/ring
 		○  M17  Automation      MCP server, natural-language plans, Shortcuts/AppleScript
 		○  M18  Team+scale      Shared NAS catalog, Core ML acceleration, 1M-file libraries
 ```

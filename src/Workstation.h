@@ -13,6 +13,7 @@
 #include "ResolveLinkController.h"
 #include "PictureController.h"
 #include "VoiceQuery.h"
+#include "DesignToolController.h"
 class Workstation final : public juce::Component,public juce::DragAndDropContainer,private juce::Timer,
                           private juce::DarkModeSettingListener
 {
@@ -21,6 +22,7 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
     juce::PropertiesFile preferences;
     std::unique_ptr<sp::ResolveLinkController> resolveLink; // Created after the designer session.
     std::unique_ptr<sp::PictureController> picture;         // M12; destroyed before resolveLink.
+    std::unique_ptr<sp::DesignToolController> designTools;  // M16 offline design tools.
     sp::LibraryView library;
     sp::DesignerView designer;
     Workstation(const juce::File &db,bool enableAI,const juce::File &modelDirectory,bool benchmark)
@@ -58,6 +60,7 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         picture = std::make_unique<sp::PictureController>(designer.session, *resolveLink,
                                                           catalogFile.getParentDirectory().getChildFile("picture"));
         picture->outputLatency = resolveLink->outputLatency;
+        designTools = std::make_unique<sp::DesignToolController>(designer.session);
         juce::Desktop::getInstance().addDarkModeSettingListener(this);
         library.onShowDesigner=[this]{showDesigner(true);};library.onBeforeAudition=[this]{designer.session.stop();};
         library.onAddToDesigner=[this](const sp::Asset &a,int64_t first,int64_t last,bool external,int pair){designer.addSource(a,first,last,external,pair);showDesigner(true);};
@@ -74,6 +77,7 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
     ~Workstation() override
     {
         juce::Desktop::getInstance().removeDarkModeSettingListener(this);
+        designTools.reset();
         picture.reset();     // Uses the Resolve bridge, so it goes first.
         resolveLink.reset(); // Stops follow polling and the bridge before the session goes away.
         stopTimer();
@@ -831,6 +835,16 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
                     safe->library.searchByExampleFile(take);
                 });
             }});
+        // M16 design tools (non-destructive renders of the selected clip).
+        for (const auto &tool : sp::DesignToolController::tools())
+            commands.push_back({"Design: " + tool.name + (tool.params.empty() ? juce::String() : juce::String::fromUTF8("…")),
+                [safe, report, tool]
+                {
+                    if (!safe)
+                        return;
+                    safe->chooseWorkspace(Workspace::edit);
+                    safe->designTools->choose(tool, report);
+                }});
         // M12 picture reference and spotting.
         commands.push_back({juce::String::fromUTF8("Picture: Open video file…"), [safe, report]
             { if (safe) safe->openPictureFile(report); }});

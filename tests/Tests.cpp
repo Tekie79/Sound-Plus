@@ -123,6 +123,7 @@ void mergeM10Read(const juce::File &);
 void runPictureTests(const juce::File &);
 void runAcousticFeatureTests(const juce::File &);
 void runLibraryIntelligenceTests(const juce::File &);
+void runDesignToolsTests();
 void writePictureFixture(const juce::File &, int64_t, int64_t, int, const std::set<int> &, const std::set<int> &, int32_t, bool);
 void runAudioTransformTest(const juce::File &);
 void runRefinementTests(const juce::File &);
@@ -169,6 +170,11 @@ int main(int argc, char **argv)
         if (argc >= 3 && juce::String(argv[1]) == "--mixer-stems")
         {
             runMixerStemTests(juce::File(argv[2]));
+            return 0;
+        }
+        if (argc >= 2 && juce::String(argv[1]) == "--design-tools")
+        {
+            runDesignToolsTests();
             return 0;
         }
         if (argc >= 3 && juce::String(argv[1]) == "--library-intelligence")
