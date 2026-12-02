@@ -238,6 +238,68 @@ class BridgeV2Tests(unittest.TestCase):
                                          "sha256": hashlib.sha256(b"v2").hexdigest()}, {})
             media.ReplaceClip.assert_not_called()
 
+    def render_project(self, status="Complete", write=True, folder=None, name="proxy"):
+        project = Mock()
+        project.GetRenderCodecs.return_value = {"H.264": "H264"}
+        project.SaveAsNewRenderPreset.return_value = True
+        project.SetCurrentRenderFormatAndCodec.return_value = True
+        project.SetRenderSettings.return_value = True
+        project.AddRenderJob.return_value = "job-1"
+
+        def start(jobs, interactive):
+            if write:
+                (Path(folder) / (name + ".mov")).write_bytes(b"mov")
+            return True
+
+        project.StartRendering.side_effect = start
+        project.IsRenderingInProgress.return_value = False
+        project.GetRenderJobStatus.return_value = {"JobStatus": status}
+        project.LoadRenderPreset.return_value = True
+        timeline = Mock()
+        timeline.GetStartFrame.return_value = 86400
+        timeline.GetEndFrame.return_value = 90000
+        return project, timeline
+
+    def test_render_proxy_restores_settings_and_cleans_up(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project, timeline = self.render_project(folder=folder)
+            response = {}
+            request = {"target": self.identity, "markIn": 86400, "markOut": 86640, "folder": folder, "name": "proxy"}
+            with patch.object(bridge, "same_target", return_value=(None, project, timeline, self.identity)):
+                bridge.render_proxy(request, response)
+            self.assertTrue(response["ok"] and response["settingsRestored"])
+            preset = project.SaveAsNewRenderPreset.call_args.args[0]
+            project.LoadRenderPreset.assert_called_once_with(preset)
+            project.DeleteRenderPreset.assert_called_once_with(preset)
+            project.DeleteRenderJob.assert_called_once_with("job-1")
+            settings = project.SetRenderSettings.call_args.args[0]
+            self.assertEqual((settings["MarkIn"], settings["MarkOut"], settings["SelectAllFrames"]), (86400, 86640, False))
+
+    def test_render_proxy_failure_still_restores(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project, timeline = self.render_project(status="Failed", write=False, folder=folder)
+            response = {}
+            with patch.object(bridge, "same_target", return_value=(None, project, timeline, self.identity)):
+                with self.assertRaisesRegex(RuntimeError, "Failed"):
+                    bridge.render_proxy({"target": self.identity, "markIn": 86400, "markOut": 86500,
+                                         "folder": folder, "name": "proxy"}, response)
+            self.assertTrue(response["settingsRestored"])
+            project.DeleteRenderJob.assert_called_once_with("job-1")
+            project.DeleteRenderPreset.assert_called_once()
+
+    def test_render_proxy_refuses_out_of_range_and_existing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project, timeline = self.render_project(folder=folder)
+            (Path(folder) / "taken.mov").write_bytes(b"x")
+            with patch.object(bridge, "same_target", return_value=(None, project, timeline, self.identity)):
+                with self.assertRaisesRegex(RuntimeError, "outside"):
+                    bridge.render_proxy({"target": self.identity, "markIn": 1, "markOut": 2, "folder": folder,
+                                         "name": "p"}, {})
+                with self.assertRaisesRegex(RuntimeError, "already exists"):
+                    bridge.render_proxy({"target": self.identity, "markIn": 86400, "markOut": 86500,
+                                         "folder": folder, "name": "taken"}, {})
+            project.SaveAsNewRenderPreset.assert_not_called()
+
     def test_import_refuses_name_collision(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "spots.fcpxml"

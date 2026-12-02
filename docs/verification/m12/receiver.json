@@ -1,0 +1,26 @@
+{
+ "project": "SoundPlus M12 QA 20261202-010034 23.976",
+ "original": {
+  "project": "SoundPlus M00 QA 1795493955566991000 24",
+  "page": "fairlight",
+  "timeline": "M00 receiver"
+ },
+ "results": {
+  "render.proxy": {
+   "ok": true,
+   "detail": "reel-proxy.mov, 4680872 bytes, H264, 2.0 s"
+  },
+  "render settings restored": {
+   "ok": true,
+   "detail": "{'format': {'format': 'mov', 'codec': 'H264'}, 'jobs': 0, 'presets': 37} -> {'format': {'format': 'mov', 'codec': 'H264'}, 'jobs': 0, 'presets': 37}"
+  },
+  "proxy frames": {
+   "ok": true,
+   "detail": "240 frames"
+  },
+  "proxy spotting matches source": {
+   "ok": true,
+   "detail": "H24 C37 H72 C85 H120 C133 H168 C181 H216 C229"
+  }
+ }
+}

@@ -1,0 +1,24 @@
+{
+ "api": {
+  "AddRenderJob": true,
+  "DeleteRenderJob": true,
+  "DeleteRenderPreset": true,
+  "GetCurrentRenderMode": true,
+  "GetRenderJobStatus": true,
+  "GetRenderResolutions": true,
+  "IsRenderingInProgress": true,
+  "LoadRenderPreset": true,
+  "SaveAsNewRenderPreset": true,
+  "SetCurrentRenderFormatAndCodec": true,
+  "SetCurrentRenderMode": true,
+  "SetRenderSettings": true,
+  "StartRendering": true,
+  "StopRendering": true
+ },
+ "date": "2026-12-02",
+ "movCodecs": {
+  "Apple ProRes 422 Proxy": "ProRes422P",
+  "H.264": "H264"
+ },
+ "probe": "read-only"
+}

@@ -1,5 +1,6 @@
 #include "MultichannelTests.h"
 #include "MidiClient.h"
+#include "PictureReference.h"
 #include "MultichannelCorrectionsTests.h"
 #include "TakeTests.h"
 #include "TakeIntegrityTests.h"
@@ -24,6 +25,7 @@
 #include "WaveformPreviewTests.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <iostream>
+#include <set>
 #include <thread>
 #include <cmath>
 #include <fstream>
@@ -118,6 +120,8 @@ void runResolveLinkTests(const juce::File &, const juce::File &);
 void runResolveLiveReadOnly(const juce::File &);
 void writeM10ReceiverFiles(const juce::File &, int64_t, int64_t, bool, int64_t, const juce::File &, const juce::File &);
 void mergeM10Read(const juce::File &);
+void runPictureTests(const juce::File &);
+void writePictureFixture(const juce::File &, int64_t, int64_t, int, const std::set<int> &, const std::set<int> &, int32_t, bool);
 void runAudioTransformTest(const juce::File &);
 void runRefinementTests(const juce::File &);
 void runMixerStemTests(const juce::File &);
@@ -163,6 +167,39 @@ int main(int argc, char **argv)
         if (argc >= 3 && juce::String(argv[1]) == "--mixer-stems")
         {
             runMixerStemTests(juce::File(argv[2]));
+            return 0;
+        }
+        if (argc >= 3 && juce::String(argv[1]) == "--picture")
+        {
+            runPictureTests(juce::File(argv[2]));
+            return 0;
+        }
+        if (argc >= 3 && juce::String(argv[1]) == "--picture-analyse")
+        {
+            juce::ScopedJuceInitialiser_GUI gui;
+            auto a = sp::analysePicture(juce::File(argv[2]), [] { return false; });
+            std::cout << "frames " << a.frames << "\n";
+            for (int64_t i = 0; i < a.frames; ++i)
+                if (a.cutScore[(size_t)i] > 0.1f || a.hitScore[(size_t)i] > 0.05f || (argc >= 4 && i < juce::String(argv[3]).getIntValue()))
+                    std::cout << i << " cut " << a.cutScore[(size_t)i] << " persist " << a.persistScore[(size_t)i]
+                              << " hit " << a.hitScore[(size_t)i] << "\n";
+            for (auto &e : a.events)
+                std::cout << e.kind << " " << e.frame << " " << e.score << "\n";
+            return 0;
+        }
+        if (argc >= 7 && juce::String(argv[1]) == "--picture-fixture")
+        {
+            // file num den frames firstFrame [drop]: cuts every 48 frames from 37, flashes at 24 + 48k.
+            juce::ScopedJuceInitialiser_GUI gui;
+            std::set<int> cuts, flashes;
+            const int frames = juce::String(argv[5]).getIntValue();
+            for (int f = 37; f < frames; f += 48)
+                cuts.insert(f);
+            for (int f = 24; f < frames; f += 48)
+                flashes.insert(f);
+            writePictureFixture(juce::File(argv[2]), juce::String(argv[3]).getLargeIntValue(),
+                                juce::String(argv[4]).getLargeIntValue(), frames, cuts, flashes,
+                                juce::String(argv[6]).getIntValue(), argc >= 8 && juce::String(argv[7]) == "1");
             return 0;
         }
         if (argc >= 9 && juce::String(argv[1]) == "--m10-receiver-files")

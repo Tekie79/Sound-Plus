@@ -902,6 +902,22 @@ juce::var designToJson(const DesignDocument &d)
         }
         put(o, "spots", spots);
     }
+    if (d.picture)
+    {
+        const auto &p = *d.picture;
+        auto v = object();
+        put(v, "version", 1);
+        put(v, "path", p.path);
+        put(v, "origin", p.origin);
+        put(v, "timecode", p.timecode);
+        put(v, "fileSize", (juce::int64)p.fileSize);
+        put(v, "fileModified", (juce::int64)p.fileModified);
+        put(v, "fpsNum", (juce::int64)p.fpsNum);
+        put(v, "fpsDen", (juce::int64)p.fpsDen);
+        put(v, "offsetSample", (juce::int64)p.offsetSample);
+        put(v, "firstFrame", (juce::int64)p.firstFrame);
+        put(o, "picture", v);
+    }
     if (!d.takes.empty())
     {
         juce::Array<juce::var> takes;
@@ -1048,6 +1064,24 @@ DesignDocument designFromJson(const juce::var &o)
         if (l.rateNum <= 0 || l.rateDen <= 0 || l.rateNum / l.rateDen > 120 || l.anchorFrame < 0)
             throw std::runtime_error("Invalid Resolve link clock");
         d.resolveLink = l;
+    }
+    if (auto v = o["picture"]; v.isObject())
+    {
+        if ((int)v["version"] != 1)
+            throw std::runtime_error("Unsupported picture reference");
+        PictureLink p;
+        p.path = v["path"].toString();
+        p.origin = v["origin"].toString();
+        p.timecode = v["timecode"].toString();
+        p.fileSize = integer(v, "fileSize");
+        p.fileModified = integer(v, "fileModified");
+        p.fpsNum = integer(v, "fpsNum");
+        p.fpsDen = integer(v, "fpsDen");
+        p.offsetSample = integer(v, "offsetSample");
+        p.firstFrame = integer(v, "firstFrame");
+        if (p.path.isEmpty() || p.fpsNum <= 0 || p.fpsDen <= 0 || p.fpsNum / p.fpsDen > 240)
+            throw std::runtime_error("Invalid picture reference");
+        d.picture = p;
     }
     if (auto *spots = o["spots"].getArray())
     {

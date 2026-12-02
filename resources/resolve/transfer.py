@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+import time
 from fractions import Fraction
 from math import ceil
 from pathlib import Path
@@ -507,6 +508,56 @@ def replace_item(request, response):
                      "start": after[0], "end": after[1], "track": after[2]})
 
 
+def render_proxy(request, response):
+    """M12 picture proxy: render [markIn, markOut] (absolute frames) of the linked timeline to a small
+    QuickTime. The editor's render settings are saved as a temporary preset first and restored after,
+    and the render job and temporary preset are removed, whatever the outcome."""
+    _, project, timeline, identity = same_target(request["target"])
+    response.update(identity)
+    first, last = int(request["markIn"]), int(request["markOut"])
+    start, end = int(timeline.GetStartFrame()), int(timeline.GetEndFrame())
+    require(start <= first <= last <= end, "Proxy range is outside the timeline")
+    folder = Path(request["folder"])
+    require(folder.is_dir(), "Proxy folder does not exist")
+    name = str(request["name"])
+    require(name and "/" not in name and len(name) <= 120, "Invalid proxy name")
+    target = folder / (name + ".mov")
+    require(not target.exists(), "A proxy with this name already exists")
+    codecs = project.GetRenderCodecs("mov") or {}
+    codec = request.get("codec") or ("H264" if "H264" in codecs.values() else "ProRes422P")
+    require(codec in codecs.values(), "Resolve cannot render the proxy codec " + codec)
+    restore = "SoundPlus restore " + str(int(time.time() * 1000))
+    require(project.SaveAsNewRenderPreset(restore), "Could not snapshot the current render settings")
+    job = None
+    try:
+        require(project.SetCurrentRenderFormatAndCodec("mov", codec), "Could not select the proxy format")
+        settings = {"SelectAllFrames": False, "MarkIn": first, "MarkOut": last, "TargetDir": str(folder),
+                    "CustomName": name, "ExportVideo": True, "ExportAudio": True,
+                    "FormatWidth": int(request.get("width", 960)), "FormatHeight": int(request.get("height", 540))}
+        require(project.SetRenderSettings(settings), "Resolve rejected the proxy render settings")
+        job = project.AddRenderJob()
+        require(job, "Resolve did not queue the proxy render")
+        response["renderAttempted"] = True
+        require(project.StartRendering([job], False), "Resolve did not start the proxy render")
+        deadline = time.time() + float(request.get("timeoutSeconds", 1800))
+        while project.IsRenderingInProgress():
+            if time.time() > deadline:
+                project.StopRendering()
+                raise RuntimeError("Proxy render timed out")
+            time.sleep(0.25)
+        status = project.GetRenderJobStatus(job) or {}
+        require(status.get("JobStatus") == "Complete", "Proxy render ended as " + str(status.get("JobStatus")))
+        require(target.is_file() and target.stat().st_size > 0, "Resolve reported success but wrote no proxy")
+        response.update({"ok": True, "path": str(target), "markIn": first, "markOut": last, "codec": codec,
+                         "bytes": target.stat().st_size})
+    finally:
+        if job:
+            project.DeleteRenderJob(job)
+        restored = project.LoadRenderPreset(restore)
+        project.DeleteRenderPreset(restore)
+        response["settingsRestored"] = bool(restored)
+
+
 def serve():
     """Persistent session: one JSON request per stdin line, one JSON response per stdout line."""
     for line in sys.stdin:
@@ -593,6 +644,8 @@ def dispatch(request, response):
         import_timeline(request, response)
     elif operation == "replace":
         replace_item(request, response)
+    elif operation == "render.proxy":
+        render_proxy(request, response)
     else:
         raise RuntimeError("Unknown transfer request")
 

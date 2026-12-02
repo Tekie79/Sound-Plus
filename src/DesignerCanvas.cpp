@@ -522,6 +522,20 @@ void DesignerCanvas::paint(juce::Graphics &graphics)
             graphics.setColour(colour.withAlpha(.18f));
             graphics.fillRect(x - .5f, 33.f, 1.f, getHeight() - 33.f);
         }
+        // M12 proposals: open outlines until accepted (cut = tall, hit = short).
+        for (auto &proposal : session.spotProposals)
+        {
+            auto x = viewport.x(proposal.frame, rate);
+            if (x < timeline.getX() - 8 || x > timeline.getRight() + 8)
+                continue;
+            const bool cut = proposal.kind == "cut";
+            graphics.setColour((cut ? ui::accent : ui::warning).withAlpha(.9f));
+            juce::Path mark;
+            mark.addTriangle(x - 4, 24, x + 4, 24, x, cut ? 34.f : 30.f);
+            graphics.strokePath(mark, juce::PathStrokeType(1.f));
+            const float dashes[]{3.f, 3.f};
+            graphics.drawDashedLine({x, 34.f, x, (float)getHeight()}, dashes, 2, 1.f);
+        }
         float head = viewport.x(d.playhead, rate);
         graphics.setColour(ui::playhead);
         graphics.fillRect(head - .5f, 25.f, 1.f, getHeight() - 25.f);

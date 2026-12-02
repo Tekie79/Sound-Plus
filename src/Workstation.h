@@ -11,6 +11,7 @@
 #include "SfxPanel.h"
 #include "CacheQuota.h"
 #include "ResolveLinkController.h"
+#include "PictureController.h"
 class Workstation final : public juce::Component,public juce::DragAndDropContainer,private juce::Timer,
                           private juce::DarkModeSettingListener
 {
@@ -18,6 +19,7 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
     juce::File catalogFile;
     juce::PropertiesFile preferences;
     std::unique_ptr<sp::ResolveLinkController> resolveLink; // Created after the designer session.
+    std::unique_ptr<sp::PictureController> picture;         // M12; destroyed before resolveLink.
     sp::LibraryView library;
     sp::DesignerView designer;
     Workstation(const juce::File &db,bool enableAI,const juce::File &modelDirectory,bool benchmark)
@@ -50,6 +52,8 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         restoreAppearance();
         trimWaveformCache();
         resolveLink = std::make_unique<sp::ResolveLinkController>(designer.session);
+        picture = std::make_unique<sp::PictureController>(designer.session, *resolveLink,
+                                                          catalogFile.getParentDirectory().getChildFile("picture"));
         juce::Desktop::getInstance().addDarkModeSettingListener(this);
         library.onShowDesigner=[this]{showDesigner(true);};library.onBeforeAudition=[this]{designer.session.stop();};
         library.onAddToDesigner=[this](const sp::Asset &a,int64_t first,int64_t last,bool external,int pair){designer.addSource(a,first,last,external,pair);showDesigner(true);};
@@ -66,6 +70,7 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
     ~Workstation() override
     {
         juce::Desktop::getInstance().removeDarkModeSettingListener(this);
+        picture.reset();     // Uses the Resolve bridge, so it goes first.
         resolveLink.reset(); // Stops follow polling and the bridge before the session goes away.
         stopTimer();
         if (prepareToken) prepareToken->store(true);
@@ -765,10 +770,42 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
                 [safe, report, otio] { if (safe) safe->exportResolveTimeline(otio, report); }});
         commands.push_back({"Resolve: Replace last placement with new version", [safe]
             { if (safe) safe->replaceLastPlacement(); }});
+        // M12 picture reference and spotting.
+        commands.push_back({juce::String::fromUTF8("Picture: Open video file…"), [safe, report]
+            { if (safe) safe->openPictureFile(report); }});
+        commands.push_back({"Picture: Render proxy from linked Resolve range", [safe, report]
+            { if (safe) { safe->chooseWorkspace(Workspace::edit); safe->picture->renderProxy(report); } }});
+        commands.push_back({picture->visible() ? "Picture: Hide window" : "Picture: Show window", [safe]
+            { if (safe) safe->picture->show(!safe->picture->visible()); }});
+        commands.push_back({"Picture: Detect cuts and hits", [safe, report]
+            { if (safe) { safe->chooseWorkspace(Workspace::edit); safe->picture->detect(report); } }});
+        commands.push_back({"Picture: Accept proposals as spots", [safe, report]
+            { if (safe) safe->picture->acceptProposals(report); }});
+        commands.push_back({"Picture: Clear proposals", [safe, report]
+            { if (safe) { safe->picture->clearProposals(); report("Proposals cleared", true); } }});
+        for (int frames : {1, -1})
+            commands.push_back({frames > 0 ? "Picture: Slip picture later 1 frame" : "Picture: Slip picture earlier 1 frame",
+                [safe, report, frames] { if (safe) safe->picture->nudge(frames, report); }});
         auto panel = std::make_unique<sp::ui::WorkspaceCommands>(std::move(commands), getCurrentlyFocusedComponent());
         auto *focus = panel.get();
         juce::CallOutBox::launchAsynchronously(std::move(panel), shell.getLocalArea(&shell.search, shell.search.getLocalBounds()), this);
         focus->focusSearch();
+    }
+    std::unique_ptr<juce::FileChooser> pictureChooser;
+    void openPictureFile(sp::PictureController::Done report)
+    {
+        pictureChooser = std::make_unique<juce::FileChooser>("Choose picture reference", juce::File(),
+                                                             "*.mov;*.mp4;*.m4v");
+        juce::Component::SafePointer<Workstation> safe(this);
+        pictureChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [safe, report](const juce::FileChooser &c)
+            {
+                if (safe && c.getResult() != juce::File())
+                {
+                    safe->chooseWorkspace(Workspace::edit);
+                    safe->picture->attach(c.getResult(), report);
+                }
+            });
     }
     std::unique_ptr<juce::FileChooser> timelineChooser;
     void exportResolveTimeline(bool otio, sp::ResolveLinkController::Done report)

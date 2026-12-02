@@ -32,7 +32,7 @@ add_library(soundplus_core STATIC
   src/HostedRack.cpp src/PluginProcessing.cpp src/PluginSession.cpp src/SourcePools.cpp src/SourcePerformance.cpp src/DesignPoolSession.cpp
   src/AcousticMetadata.cpp src/MetadataFields.cpp src/ChannelDetails.cpp src/ChannelLayout.cpp src/SurroundXY.cpp src/LayoutDesign.cpp src/Catalog.cpp src/LibraryService.cpp src/MacSources.mm src/AudioStream.cpp src/AudioIPC.cpp
   src/ModelPack.cpp src/AIProcess.cpp src/Waveform.cpp src/WaveformPreview.cpp src/Reference.cpp src/RetrievalIndex.cpp
-  src/ResolveSession.cpp src/ResolveSpots.cpp src/TimelineInterchange.cpp
+  src/ResolveSession.cpp src/ResolveSpots.cpp src/TimelineInterchange.cpp src/PictureReference.mm
   src/PerformanceState.cpp src/MultiPad.cpp src/InsertChain.cpp src/DesignModel.cpp src/TrackModel.cpp src/AutomationWriter.cpp src/PerformTake.cpp src/TakeCapture.cpp src/DesignAudio.cpp src/DesignSession.cpp src/LiveInsertSession.cpp src/DesignTakeSession.cpp src/DesignRecovery.cpp src/DesignLive.cpp src/WorkspaceTransfer.cpp src/TransferFolder.mm src/AudioPlaybackService.cpp src/CanvasEditing.cpp src/IconRegistry.cpp)
 target_include_directories(soundplus_core PUBLIC src)
 target_compile_definitions(soundplus_core PUBLIC
@@ -40,7 +40,10 @@ target_compile_definitions(soundplus_core PUBLIC
   JUCE_APPLICATION_NAME_STRING="SoundPlus" JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
 target_link_libraries(soundplus_core PUBLIC SQLite::SQLite3
   juce::juce_audio_utils juce::juce_gui_extra juce::juce_cryptography juce::juce_dsp ModelManifest SoundPlusIcons NativePresets
-  "-lcurl" "-framework Security" "-framework CoreServices" "-framework Foundation" "-framework AVFoundation")
+  "-lcurl" "-framework Security" "-framework CoreServices" "-framework Foundation" "-framework AVFoundation"
+  "-framework CoreMedia" "-framework CoreVideo" "-framework QuartzCore")
+# M12 picture code uses ARC; the rest of the Objective-C++ keeps manual memory management.
+set_source_files_properties(src/PictureReference.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 target_compile_options(soundplus_core PRIVATE -Wall -Wextra -Wpedantic)
 juce_add_gui_app(SoundPlus PRODUCT_NAME "SoundPlus" COMPANY_NAME "SoundPlus"
   VERSION "${PROJECT_VERSION}" BUILD_VERSION "${SOUNDPLUS_BUILD_NUMBER}"
@@ -126,7 +129,9 @@ if(BUILD_TESTING)
   set_tests_properties(sfx_generation PROPERTIES TIMEOUT 80 RUN_SERIAL TRUE)
   target_sources(SoundPlusTests PRIVATE tests/WorkspaceTransferTests.cpp)
   add_test(NAME mixer_graph COMMAND SoundPlusTests --mixer-graph "${CMAKE_BINARY_DIR}/mixer-graph")
-  target_sources(SoundPlusTests PRIVATE tests/PostAuditTests.cpp tests/ResolveLinkTests.cpp)
+  target_sources(SoundPlusTests PRIVATE tests/PostAuditTests.cpp tests/ResolveLinkTests.cpp tests/PictureTests.mm)
+  set_source_files_properties(tests/PictureTests.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+  add_test(NAME picture_reference COMMAND SoundPlusTests --picture "${CMAKE_BINARY_DIR}/picture-tests")
   add_test(NAME resolve_link COMMAND SoundPlusTests --resolve-link "${CMAKE_BINARY_DIR}/resolve-link" "${CMAKE_SOURCE_DIR}/tests/fake_resolve_bridge.py")
   add_test(NAME post_audit_improvements COMMAND SoundPlusTests --post-audit "${CMAKE_BINARY_DIR}/post-audit")
   add_test(NAME mixer_stems COMMAND SoundPlusTests --mixer-stems "${CMAKE_BINARY_DIR}/mixer-stems")

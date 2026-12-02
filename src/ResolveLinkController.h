@@ -66,6 +66,8 @@ class ResolveLinkController final : private juce::Timer
             done);
     }
     bool following() const { return isTimerRunning(); }
+    // Shared bridge for other M10+ features (e.g. M12 proxy renders). Call from worker threads only.
+    ResolveSession &bridgeSession() { return bridge; }
     void setFollow(bool enabled)
     {
         lastFollowed = -1;

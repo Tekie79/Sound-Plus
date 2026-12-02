@@ -539,6 +539,26 @@ struct DesignSpot
     bool operator==(const DesignSpot &) const = default;
 };
 constexpr size_t maxDesignSpots = 2048;
+// M12: the picture reference shown in sync. Video time t (seconds) is design sample
+// `offsetSample + t * sampleRate`. `fileSize`/`fileModified` detect a replaced file; the picture is
+// never copied or modified. `origin` is "file" or "resolve-proxy".
+struct PictureLink
+{
+    juce::String path, origin = "file", timecode;
+    int64_t fileSize = 0, fileModified = 0;
+    int64_t fpsNum = 24, fpsDen = 1;
+    int64_t offsetSample = 0;
+    int64_t firstFrame = 0; // Timecode of the first video frame, in frames on fpsNum/fpsDen.
+    bool operator==(const PictureLink &) const = default;
+};
+// M12 detector output awaiting the user's decision (never placed automatically).
+struct SpotProposal
+{
+    juce::String kind; // "cut" | "hit"
+    int64_t frame = 0; // Design sample.
+    float score = 0;
+    bool operator==(const SpotProposal &) const = default;
+};
 struct DesignDocument
 {
     juce::String id = juce::Uuid().toString(), name = "Untitled design", activeVariation, selectedLayer,
@@ -553,6 +573,7 @@ struct DesignDocument
     std::vector<DesignMarker> markers;
     std::optional<ResolveLink> resolveLink;
     std::vector<DesignSpot> spots;
+    std::optional<PictureLink> picture;
     DesignMix original;
     VariationSettings variationSettings;
     DesignRenderSettings renderSettings;

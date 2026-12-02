@@ -1,0 +1,335 @@
+#pragma once
+#include "DesignSession.h"
+#include "PictureClock.h"
+#include "PictureReference.h"
+#include "ResolveLinkController.h"
+#include "ResolveSpots.h"
+#include "SerialWorker.h"
+#include "Theme.h"
+#include <juce_events/juce_events.h>
+namespace sp
+{
+// M12: picture window + transport slaving + spotting. Message-thread façade; decoding, analysis and
+// Resolve renders run on one serial worker. Never touches the audio thread.
+class PictureController final : private juce::Timer
+{
+  public:
+    using Done = std::function<void(const juce::String &, bool)>;
+    PictureController(DesignSession &s, ResolveLinkController &r, juce::File cacheFolder)
+        : session(s), resolve(r), cache(std::move(cacheFolder))
+    {
+    }
+    ~PictureController() override
+    {
+        stopTimer();
+        *alive = false;
+        worker.finish({});
+        window.reset();
+    }
+    bool visible() const { return window && window->isVisible(); }
+    void show(bool on)
+    {
+        if (on && !window)
+            window = std::make_unique<Window>(*this);
+        if (window)
+            window->setVisible(on);
+        if (on)
+        {
+            reopenIfNeeded();
+            startTimerHz(60);
+        }
+        else
+            stopTimer();
+    }
+    // Attaches a video file. With a Resolve link and a matching frame rate, the file's start
+    // timecode aligns it automatically; otherwise video t=0 is design sample 0 (nudge to adjust).
+    void attach(const juce::File &file, Done done, juce::String origin = "file")
+    {
+        auto flag = alive;
+        worker.submit(
+            [this, flag, file, origin, done]
+            {
+                auto info = inspectPicture(file);
+                juce::MessageManager::callAsync(
+                    [this, flag, file, origin, done, info]
+                    {
+                        if (!*flag)
+                            return;
+                        if (!info.valid)
+                            return done(info.error, false);
+                        PictureLink p;
+                        p.path = file.getFullPathName();
+                        p.origin = origin;
+                        p.fileSize = file.getSize();
+                        p.fileModified = file.getLastModificationTime().toMilliseconds();
+                        p.fpsNum = info.fpsNum;
+                        p.fpsDen = info.fpsDen;
+                        p.firstFrame = info.firstFrame;
+                        p.timecode = pictureTimecode(info.firstFrame, info.fpsNum, info.fpsDen, info.dropFrame);
+                        juce::String alignment = "video start = design start";
+                        if (const auto &link = session.document.resolveLink;
+                            link && info.hasTimecode && link->rateNum * info.fpsDen == info.fpsNum * link->rateDen)
+                        {
+                            p.offsetSample = resolveFrameToSample(*link, info.firstFrame, session.document.sampleRate);
+                            alignment = "aligned by timecode " + p.timecode;
+                        }
+                        session.editMetadata("Attach picture", [&](auto &d) { d.picture = p; });
+                        session.spotProposals.clear();
+                        show(true);
+                        done("Picture " + file.getFileName() + " (" + juce::String(info.width) + "x" +
+                                 juce::String(info.height) + ", " +
+                                 juce::String((double)info.fpsNum / info.fpsDen, 3) + " fps), " + alignment,
+                             true);
+                    });
+            });
+    }
+    // Renders the linked Resolve range as a cached proxy, then attaches it.
+    void renderProxy(Done done)
+    {
+        const auto &d = session.document;
+        if (!d.resolveLink)
+            return done("Link this design to a Resolve timeline first", false);
+        const auto link = *d.resolveLink;
+        const auto rate = (int64_t)d.sampleRate;
+        const auto length = std::max<int64_t>(mixDuration(d.activeMix(), d.sampleRate), rate * 10);
+        const auto first = link.anchorFrame, last = sampleToResolveFrame(link, length, d.sampleRate);
+        const auto folder = cache.getChildFile(juce::File::createLegalFileName(link.timeline));
+        const auto name = "proxy-" + juce::String(first) + "-" + juce::String(last);
+        const auto file = folder.getChildFile(name + ".mov");
+        if (file.existsAsFile()) // Cache hit for this exact range.
+            return attach(file, done, "resolve-proxy");
+        folder.createDirectory();
+        auto flag = alive;
+        worker.submit(
+            [this, flag, link, first, last, folder, name, file, done]
+            {
+                juce::var r;
+                juce::String error;
+                try
+                {
+                    auto request = juce::var(new juce::DynamicObject());
+                    auto *o = request.getDynamicObject();
+                    auto target = juce::var(new juce::DynamicObject());
+                    target.getDynamicObject()->setProperty("project", link.project);
+                    target.getDynamicObject()->setProperty("timeline", link.timeline);
+                    o->setProperty("operation", "render.proxy");
+                    o->setProperty("target", target);
+                    o->setProperty("markIn", (juce::int64)first);
+                    o->setProperty("markOut", (juce::int64)last);
+                    o->setProperty("folder", folder.getFullPathName());
+                    o->setProperty("name", name);
+                    r = resolve.bridgeSession().request(request, 30 * 60 * 1000);
+                    if (!(bool)r["ok"])
+                        error = r["error"].toString();
+                }
+                catch (const std::exception &e)
+                {
+                    error = juce::String::fromUTF8(e.what());
+                }
+                juce::MessageManager::callAsync(
+                    [this, flag, file, error, done, r]
+                    {
+                        if (!*flag)
+                            return;
+                        if (error.isNotEmpty())
+                            return done("Proxy render failed: " + error +
+                                            ((bool)r["settingsRestored"] ? "" : " (check Resolve render settings)"),
+                                        false);
+                        attach(file, done, "resolve-proxy");
+                    });
+            });
+    }
+    void detect(Done done)
+    {
+        if (!session.document.picture)
+            return done("Attach a picture first", false);
+        const auto picture = *session.document.picture;
+        auto flag = alive;
+        done("Analysing picture…", true);
+        worker.submit(
+            [this, flag, picture, done]
+            {
+                PictureAnalysis analysis;
+                juce::String error;
+                try
+                {
+                    analysis = analysePicture(juce::File(picture.path), [flag] { return !*flag; });
+                }
+                catch (const std::exception &e)
+                {
+                    error = juce::String::fromUTF8(e.what());
+                }
+                juce::MessageManager::callAsync(
+                    [this, flag, picture, analysis, error, done]
+                    {
+                        if (!*flag)
+                            return;
+                        if (error.isNotEmpty())
+                            return done(error, false);
+                        const auto rate = (int64_t)session.document.sampleRate;
+                        session.spotProposals.clear();
+                        int cuts = 0, hits = 0;
+                        for (const auto &e : analysis.events)
+                        {
+                            const auto sample = pictureFrameToSample(picture, e.frame, rate);
+                            if (sample < 0)
+                                continue;
+                            session.spotProposals.push_back({e.kind, sample, e.score});
+                            (e.kind == "cut" ? cuts : hits)++;
+                        }
+                        done(juce::String(cuts) + " cuts and " + juce::String(hits) +
+                                 " hits proposed. Accept proposals to make them spots.",
+                             true);
+                    });
+            });
+    }
+    void acceptProposals(Done done)
+    {
+        if (session.spotProposals.empty())
+            return done("No proposals to accept", false);
+        const auto proposals = session.spotProposals;
+        int added = 0;
+        session.editMetadata("Accept picture proposals",
+                             [&](auto &d)
+                             {
+                                 for (const auto &p : proposals)
+                                 {
+                                     if (d.spots.size() >= maxDesignSpots)
+                                         break;
+                                     DesignSpot spot;
+                                     spot.origin = "detected";
+                                     spot.name = p.kind == "cut" ? "Cut" : "Hit";
+                                     spot.color = p.kind == "cut" ? "Cyan" : "Yellow";
+                                     spot.frame = p.frame;
+                                     if (d.resolveLink)
+                                         spot.resolveFrame = sampleToResolveFrame(*d.resolveLink, p.frame, d.sampleRate);
+                                     d.spots.push_back(spot);
+                                     ++added;
+                                 }
+                             });
+        session.spotProposals.clear();
+        done(juce::String(added) + " proposals became spots", true);
+    }
+    void clearProposals() { session.spotProposals.clear(); }
+    // Slips picture against sound by whole picture frames.
+    void nudge(int frames, Done done)
+    {
+        if (!session.document.picture)
+            return done("Attach a picture first", false);
+        const auto p = *session.document.picture;
+        const auto rate = (int64_t)session.document.sampleRate;
+        const auto delta = pictureFrameToSample(p, std::abs(frames), rate) - p.offsetSample;
+        session.editMetadata("Nudge picture sync",
+                             [&](auto &d) { d.picture->offsetSample += frames < 0 ? -delta : delta; });
+        lastSeekSample = -1;
+        done("Picture slipped " + juce::String(frames > 0 ? "+" : "") + juce::String(frames) + " frame", true);
+    }
+    juce::String readout() const { return lastReadout; }
+
+  private:
+    struct Window final : juce::DocumentWindow
+    {
+        explicit Window(PictureController &c)
+            : DocumentWindow("SoundPlus Picture", juce::Colours::black, DocumentWindow::closeButton), owner(c)
+        {
+            auto *content = new Content();
+            setContentOwned(content, false);
+            setUsingNativeTitleBar(true);
+            setResizable(true, true);
+            centreWithSize(640, 400);
+            setAlwaysOnTop(true);
+        }
+        void closeButtonPressed() override { owner.show(false); }
+        struct Content final : juce::Component
+        {
+            Content()
+            {
+                addAndMakeVisible(view);
+                addAndMakeVisible(timecode);
+                timecode.setTitle("Picture timecode");
+                timecode.setJustificationType(juce::Justification::centredLeft);
+                timecode.setColour(juce::Label::textColourId, juce::Colours::white);
+                timecode.setColour(juce::Label::backgroundColourId, juce::Colours::black);
+                timecode.setFont(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 14.f, juce::Font::plain));
+            }
+            void resized() override
+            {
+                auto area = getLocalBounds();
+                timecode.setBounds(area.removeFromBottom(24));
+                view.setBounds(area);
+            }
+            PictureView view;
+            juce::Label timecode;
+        };
+        Content &content() { return *static_cast<Content *>(getContentComponent()); }
+        PictureController &owner;
+    };
+    void reopenIfNeeded()
+    {
+        if (!window)
+            return;
+        const auto path = session.document.picture ? session.document.picture->path : juce::String();
+        if (path != openPath)
+        {
+            openPath = path;
+            lastSeekSample = -1;
+            if (path.isEmpty())
+                window->content().view.close();
+            else
+                window->content().view.open(juce::File(path));
+        }
+    }
+    void timerCallback() override
+    {
+        reopenIfNeeded();
+        if (!window || !session.document.picture)
+            return;
+        auto &view = window->content().view;
+        if (!view.ready())
+            return;
+        const auto &p = *session.document.picture;
+        const auto rate = (int64_t)session.document.sampleRate;
+        const bool playing = session.ownsPlayback();
+        const auto position = playing ? session.automationFrame().value_or(session.document.playhead)
+                                      : session.document.playhead;
+        const double target = sampleToPictureSeconds(p, position, rate);
+        const double frame = (double)p.fpsDen / (double)p.fpsNum;
+        double drift = 0;
+        if (!playing)
+        {
+            view.setRate(0);
+            if (position != lastSeekSample)
+            {
+                view.seek(target, true); // Frame-exact when parked.
+                lastSeekSample = position;
+            }
+        }
+        else
+        {
+            lastSeekSample = -1;
+            drift = view.currentSeconds() - target;
+            if (std::abs(drift) > 2 * frame)
+            {
+                view.seek(target, true);
+                view.setRate(1);
+            }
+            else // Small drift: trim the rate instead of visible jumps.
+                view.setRate((float)juce::jlimit(0.95, 1.05, 1.0 - drift / (4 * frame) * 0.05));
+        }
+        const auto pictureFrame = sampleToPictureFrame(p, position, rate);
+        const bool drop = p.timecode.containsChar(';');
+        lastReadout = "TC " + pictureTimecode(p.firstFrame + std::max<int64_t>(0, pictureFrame), p.fpsNum, p.fpsDen, drop) +
+                      "  frame " + juce::String(pictureFrame) +
+                      (playing ? "  drift " + juce::String(drift / frame, 2) + " fr" : juce::String());
+        window->content().timecode.setText(lastReadout, juce::dontSendNotification);
+    }
+    DesignSession &session;
+    ResolveLinkController &resolve;
+    juce::File cache;
+    SerialWorker worker;
+    std::unique_ptr<Window> window;
+    std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+    juce::String openPath, lastReadout;
+    int64_t lastSeekSample = -1;
+};
+} // namespace sp
