@@ -101,5 +101,7 @@ Local raw evidence is under `build/independent-review-15500f5/`. It includes the
 		✓  Inspect    Trace application workflows and test isolation
 		✓  Verify     Run independent checks against the reviewed revision
 		✓  Document   Rank findings and record qualification gaps
-		◉  Deliver    Commit and verify publication of the report
+		✓  Deliver    Commit and verify publication of the report
 ```
+
+The report was published in `0a46e8e1003b6e4352c4d3d9ce3c69486cd6503a`. The remote ref `origin/feature/m08-1-acoustic-m09-prep` was verified at that commit before recording delivery here.
