@@ -152,10 +152,12 @@ struct HostedRackClient::Impl
         while ((target ? exchange->response.load(std::memory_order_acquire) != target
                        : !exchange->ready.load(std::memory_order_acquire)))
         {
+            // A failing live service sets failed and closing together; report its reason, not
+            // the generic owner-closed message, so an intermittent failure stays diagnosable.
+            if (exchange->failed.load(std::memory_order_acquire))
+                throw std::runtime_error(failureReason());
             if (borrowed && exchange->closing.load(std::memory_order_acquire))
                 throw std::runtime_error("Live insert owner closed; no output is certified");
-            if (exchange->failed.load(std::memory_order_acquire))
-                throw std::runtime_error(exchange->reason);
             if (cancelled())
                 throw QueryCancelled();
             rusage_info_v4 usage{};
@@ -175,7 +177,13 @@ struct HostedRackClient::Impl
             juce::Thread::sleep(1);
         }
         if (exchange->failed.load(std::memory_order_acquire))
-            throw std::runtime_error(exchange->reason);
+            throw std::runtime_error(failureReason());
+    }
+    std::string failureReason() const
+    {
+        std::string reason(exchange->reason, strnlen(exchange->reason, sizeof(exchange->reason)));
+        return reason.empty() ? "Hosted rack service failed; no output is certified"
+                              : "Hosted rack service failed: " + reason;
     }
 };
 HostedRackClient::HostedRackClient(const HostedRack &rack, const ChannelLayout &layout, double rate,
@@ -276,7 +284,9 @@ HostedRackClient::HostedRackClient(const HostedRack &rack, const ChannelLayout &
             juce::Thread::sleep(1);
         }
         impl->leaseAcquired = true;
-        if (impl->exchange->closing.load() || impl->exchange->failed.load())
+        if (impl->exchange->failed.load())
+            throw std::runtime_error(impl->failureReason());
+        if (impl->exchange->closing.load())
             throw std::runtime_error("Live insert unavailable; no output is certified");
         // A timed-out producer may have released its lease with a block still
         // executing. Drain that entire request before resetting/reusing its ring.
@@ -286,7 +296,9 @@ HostedRackClient::HostedRackClient(const HostedRack &rack, const ChannelLayout &
         impl->exchange->resetRequested.store(impl->lease, std::memory_order_release);
         while (impl->exchange->resetAcknowledged.load(std::memory_order_acquire) != impl->lease)
         {
-            if (impl->exchange->closing.load() || impl->exchange->failed.load())
+            if (impl->exchange->failed.load())
+                throw std::runtime_error(impl->failureReason());
+            if (impl->exchange->closing.load())
                 throw std::runtime_error("Live insert failed during reset; no output is certified");
             if (cancelled())
                 throw QueryCancelled();

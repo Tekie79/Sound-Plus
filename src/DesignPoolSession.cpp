@@ -298,6 +298,24 @@ void DesignSession::setPoolEntryEnabled(const juce::String &id, const juce::Stri
                          e->enabled = enabled;
                  });
 }
+void DesignSession::setPoolEntryWeight(const juce::String &id, const juce::String &entry, int weight)
+{
+    editMetadata("Source variation weight",
+                 [&](auto &d)
+                 {
+                     if (auto *e = findEntry(findLayer(d, id), entry))
+                         e->weight = std::clamp(weight, 1, 10);
+                 });
+}
+void DesignSession::setPoolNoRepeat(const juce::String &id, int window)
+{
+    editMetadata("Source variation no-repeat",
+                 [&](auto &d)
+                 {
+                     if (auto *l = findLayer(d, id); l && l->pool)
+                         l->pool->noRepeat = std::clamp(window, 0, 8);
+                 });
+}
 void DesignSession::lockPoolChoice(const juce::String &id, bool locked)
 {
     editMetadata("Lock source choice",

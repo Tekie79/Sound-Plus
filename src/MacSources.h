@@ -10,6 +10,8 @@ namespace sp
 void makeAudioProcessBackground();
 void configurePluginServiceApplication();
 void activateDesktopApplication();
+// Brings another running SoundPlus process (by pid) to the front; ignored if it has exited.
+void activateProcess(int pid);
 void requestAudioInputPermission(std::function<void(bool)>);
 juce::var powerAndThermalState();
 struct VolumeLocation

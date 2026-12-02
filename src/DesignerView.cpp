@@ -1450,7 +1450,7 @@ void DesignerView::timerCallback()
     meter.setText(clipHeld ? "CLIP" : "", juce::dontSendNotification);
     meter.setTooltip("Master output: " +
                      juce::String(juce::Decibels::gainToDecibels(std::max(.00001f, peak)), 1) + " dBFS");
-    meter.setColour(juce::Label::textColourId, clipHeld ? juce::Colour(0xffff8866) : muted);
+    meter.setColour(juce::Label::textColourId, clipHeld ? ui::meterClip : muted);
     juce::String meterDescription = "Pre-monitor master channels: ";
     auto layout = designLayout(session.document);
     for (int c = 0; c < layout.size(); ++c)
@@ -1536,7 +1536,7 @@ void DesignerView::paint(juce::Graphics &g)
     g.setColour(panel);
     if (side)
         g.fillRect(getWidth() - side, 94, side, getHeight() - 94);
-    g.setColour(juce::Colour(0xff29323e));
+    g.setColour(ui::separator);
     g.drawHorizontalLine(92, 12, getWidth() - 12.f);
     g.drawHorizontalLine(getHeight() - (performMode ? 158 : 190), 12, getWidth() - side - 12.f);
     auto layout = designLayout(session.document);
@@ -1550,7 +1550,7 @@ void DesignerView::paint(juce::Graphics &g)
         float y = getHeight() - (rows > 1 ? 54.f : 50.f) + (c / 8) * 14.f;
         g.setColour(ui::line);
         g.fillRect(x, y + 11, cell - 2, 2.f);
-        g.setColour(channelLevels[c] >= 1 ? juce::Colour(0xffff8866) : ui::accent);
+        g.setColour(channelLevels[c] >= 1 ? ui::meterClip : ui::accent);
         g.fillRect(x, y + 11,
                    std::clamp((juce::Decibels::gainToDecibels(std::max(.00001f, channelLevels[c])) + 60) / 60,
                               0.f, 1.f) *
@@ -2303,6 +2303,31 @@ std::unique_ptr<juce::Component> DesignerView::makeRenderPanel()
            [this](auto &s, double v)
            { s.last = v == 0 ? -1 : (int64_t)std::llround(v * session.document.sampleRate); });
     number("Fixed tail s (0 = none)", s.tailSeconds, [](auto &s, double v) { s.tailSeconds = v; });
+    for (int option : {0, 1})
+    {
+        auto *toggle = new juce::ToggleButton(option == 0 ? "BWF timecode (start position in bext)"
+                                                          : "Also export AIFF (16/24-bit, verified)");
+        panel->children.add(toggle);
+        panel->addAndMakeVisible(toggle);
+        toggle->setBounds(8, y, 340, 28);
+        toggle->setToggleState(option == 0 ? s.timeReference : s.aiffCopy, juce::dontSendNotification);
+        toggle->setTooltip(option == 0 ? "Writes the render start as the BWF TimeReference so editors can "
+                                         "spot the file at its original timeline position."
+                                       : "Publishes a sample-identical AIFF beside the WAV. Not available "
+                                         "for 32-bit float or split mono sets.");
+        toggle->onClick = [this, toggle, option]
+        {
+            session.editMetadata(option == 0 ? "BWF timecode" : "AIFF export",
+                                 [&](auto &d)
+                                 {
+                                     if (option == 0)
+                                         d.renderSettings.timeReference = toggle->getToggleState();
+                                     else
+                                         d.renderSettings.aiffCopy = toggle->getToggleState();
+                                 });
+        };
+        y += 32;
+    }
     for (bool normalize : {true, false})
     {
         auto *toggle = new juce::ToggleButton(normalize ? "Explicit peak normalization to -1 dBFS"

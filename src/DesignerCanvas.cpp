@@ -336,7 +336,7 @@ void DesignerCanvas::paint(juce::Graphics &graphics)
         bool selected = session.selectedIds.contains(layer.id);
         bool selectedClip = selected && clipSelection, selectedTrack = selected && !clipSelection;
         auto colour = layer.colour ? juce::Colour(layer.colour) : ui::accent;
-        graphics.setColour((selectedTrack ? juce::Colour(0xff1d2b39) : ui::surface).withAlpha(.48f));
+        graphics.setColour((selectedTrack ? ui::selectedTrackFill : ui::surface).withAlpha(.48f));
         graphics.fillRoundedRectangle(left, shape.top, getWidth() - left - 4, shape.height - 5, 4);
         {
             juce::Graphics::ScopedSaveState saved(graphics);
@@ -346,12 +346,12 @@ void DesignerCanvas::paint(juce::Graphics &graphics)
                                        shape.clipBottom - shape.clipTop);
             auto fill = layer.source.error.isEmpty()
                             ? ui::surface.interpolatedWith(colour, selectedClip ? .40f : .22f)
-                            : juce::Colour(0xff724a35);
+                            : ui::clipError;
             graphics.setColour(fill);
             graphics.fillRoundedRectangle(rectangle, 3);
             if (selectedClip)
             {
-                graphics.setColour(juce::Colour(0xff8ae1ce));
+                graphics.setColour(ui::clipSelection);
                 graphics.drawRoundedRectangle(rectangle.reduced(.75f), 3, 1.5f);
             }
             if (auto wave = peaks(layer.source); wave && !wave->peaks.empty())
@@ -452,7 +452,7 @@ void DesignerCanvas::paint(juce::Graphics &graphics)
             graphics.fillPath(sync);
         }
         // A gutter and separator keep the fixed track headers separate from clips.
-        graphics.setColour(selectedTrack ? juce::Colour(0xff263d54) : ui::surface);
+        graphics.setColour(selectedTrack ? ui::selectedTrackHeader : ui::surface);
         graphics.fillRoundedRectangle(4, shape.top, left - 16, shape.height - 5, 4);
         graphics.setColour(colour);
         graphics.fillRoundedRectangle(4, shape.top + 4, 3, shape.height - 13, 1);

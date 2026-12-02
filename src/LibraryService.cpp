@@ -286,6 +286,9 @@ struct LibraryService::Impl
             h.error = "Incomplete audio: the header declares " + juce::String(audio->lengthInSamples) +
                       " frames but the file holds " + juce::String(present) +
                       ". Repair or re-export it, then Rescan.";
+        else if (const auto invalid = audio ? firstNonFiniteFrame(*audio) : -1; invalid >= 0)
+            h.error = "Contains invalid samples (NaN or infinity) from frame " + juce::String(invalid) +
+                      ". Repair or re-export it, then Rescan.";
         else if (audio && audio->sampleRate > 0 && audio->lengthInSamples > 0 && audio->numChannels > 0)
         {
             h.seconds = (double)audio->lengthInSamples / audio->sampleRate;
@@ -1238,10 +1241,29 @@ struct LibraryService::Impl
                 }
                 for (auto &edit : metadata)
                 {
-                    juce::String error;
+                    juce::String error, notice;
                     try
                     {
-                        if (edit.action == "meta-import")
+                        if (edit.action == "meta-feedback")
+                            db.setSearchFeedback(edit.name, edit.id, edit.position);
+                        else if (edit.action == "meta-org-backup")
+                        {
+                            juce::File f(edit.name);
+                            auto payload = db.exportOrganization();
+                            juce::TemporaryFile tmp(f);
+                            if (!tmp.getFile().replaceWithText(juce::JSON::toString(payload)) ||
+                                !tmp.overwriteTargetFileWithTemporary())
+                                throw std::runtime_error("Cannot write the organization backup");
+                            notice = "Organization backed up to " + f.getFileName();
+                        }
+                        else if (edit.action == "meta-org-restore")
+                        {
+                            juce::File f(edit.name);
+                            if (!f.existsAsFile() || f.getSize() > 256 * 1024 * 1024)
+                                throw std::runtime_error("Invalid organization backup");
+                            notice = db.importOrganization(juce::JSON::parse(f));
+                        }
+                        else if (edit.action == "meta-import")
                         {
                             juce::File f(edit.name);
                             if (!f.existsAsFile() || f.getSize() > 16 * 1024 * 1024)
@@ -1273,6 +1295,7 @@ struct LibraryService::Impl
                     std::lock_guard lock(mutex);
                     organization.version = current.organization.version + 1;
                     organization.error = error;
+                    organization.notice = notice;
                     current.organization = std::move(organization);
                     ++version;
                     if (edit.action == "used" && collectionScope == "recent" && pinned)
@@ -1704,8 +1727,15 @@ struct LibraryService::Impl
                     annotations[now.resultKey()] = now;
                 }
                 std::vector<Candidate> ranked;
+                // Relevance feedback: each local vote is worth one top rank in one fused list.
+                const auto feedback = semantic.example ? std::map<juce::String, int>{} : db.searchFeedback(q);
                 for (auto &[id, candidate] : candidates)
                 {
+                    if (auto vote = feedback.find(candidate.asset.id); vote != feedback.end())
+                    {
+                        candidate.rank += vote->second / 61.0;
+                        candidate.asset.matchReason += vote->second > 0 ? " (marked good)" : " (marked poor)";
+                    }
                     if (!semantic.example &&
                         (candidate.asset.id.equalsIgnoreCase(q) || candidate.asset.name.equalsIgnoreCase(q)))
                         candidate.rank += 1000;

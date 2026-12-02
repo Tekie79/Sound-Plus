@@ -1,4 +1,5 @@
 #include "DesignModel.h"
+#include "FileSync.h"
 #include "NativeEffects.h"
 #include "AdvancedEffects.h"
 #include "AdvancedIR.h"
@@ -382,6 +383,11 @@ juce::var renderJson(const DesignRenderSettings &s)
         put(o, "layout", s.layout);
     if (s.layout.isNotEmpty() || s.splitMono)
         put(o, "splitMono", s.splitMono);
+    // Written only when enabled, so existing documents and recipe hashes are unchanged.
+    if (s.timeReference)
+        put(o, "timeReference", true);
+    if (s.aiffCopy)
+        put(o, "aiffCopy", true);
     return o;
 }
 DesignRenderSettings renderFrom(const juce::var &o)
@@ -397,6 +403,8 @@ DesignRenderSettings renderFrom(const juce::var &o)
     s.dither = (bool)o["dither"];
     s.layout = o["layout"].toString();
     s.splitMono = (bool)o["splitMono"];
+    s.timeReference = (bool)o["timeReference"];
+    s.aiffCopy = (bool)o["aiffCopy"];
     return s;
 }
 void bounded(double n, double lo, double hi, const char *name)
@@ -1449,6 +1457,10 @@ void validateDesign(const DesignDocument &d, bool verifyTakeContent)
         throw std::runtime_error("Render must be mono or stereo");
     if (r.bits != 16 && r.bits != 24 && r.bits != 32)
         throw std::runtime_error("Unsupported WAV depth");
+    if (r.aiffCopy && r.bits == 32)
+        throw std::runtime_error("AIFF export needs 16- or 24-bit depth");
+    if (r.aiffCopy && r.splitMono)
+        throw std::runtime_error("AIFF export applies to single-file renders, not split mono sets");
     bounded(r.tailSeconds, 0, 30, "Tail must be 0–30 seconds");
     if (r.first < 0 || r.first > d.sampleRate * 3600 || r.last < -1 || r.last > d.sampleRate * 3600 ||
         (r.last >= 0 && r.last <= r.first))
@@ -1474,7 +1486,7 @@ void saveDesignAtomic(const juce::File &file, const DesignDocument &d, const std
         throw std::runtime_error("Cannot write design; previous save preserved");
     loadDesign(staging.getFile());
     int fd = ::open(staging.getFile().getFullPathName().toRawUTF8(), O_RDONLY);
-    if (fd < 0 || ::fsync(fd) != 0)
+    if (fd < 0 || !sp::fullSync(fd))
     {
         if (fd >= 0)
             ::close(fd);
@@ -1485,10 +1497,35 @@ void saveDesignAtomic(const juce::File &file, const DesignDocument &d, const std
         throw QueryCancelled();
     if (file.existsAsFile())
     {
-        loadDesign(file);
-        juce::TemporaryFile backup(file.getSiblingFile(file.getFileName() + ".bak"));
-        if (!file.copyFileTo(backup.getFile()) || !backup.overwriteTargetFileWithTemporary())
-            throw std::runtime_error("Cannot preserve previous design backup");
+        bool previousValid = true;
+        try
+        {
+            loadDesign(file);
+        }
+        catch (const QueryCancelled &)
+        {
+            throw;
+        }
+        catch (const std::exception &)
+        {
+            previousValid = false;
+        }
+        if (previousValid)
+        {
+            juce::TemporaryFile backup(file.getSiblingFile(file.getFileName() + ".bak"));
+            if (!file.copyFileTo(backup.getFile()) || !backup.overwriteTargetFileWithTemporary())
+                throw std::runtime_error("Cannot preserve previous design backup");
+        }
+        else
+        {
+            // A damaged target used to block every save, stranding the user's open work. Keep the
+            // damaged bytes beside it (never deleted) and leave the last good ".bak" untouched.
+            auto stamp = juce::Time::getCurrentTime().toISO8601(false).removeCharacters(":-").upToFirstOccurrenceOf(".", false, false);
+            auto damaged = file.getSiblingFile(file.getFileNameWithoutExtension() + ".damaged-" + stamp +
+                                               file.getFileExtension());
+            if (!file.copyFileTo(damaged))
+                throw std::runtime_error("Cannot preserve the damaged design before replacing it");
+        }
     }
     if (cancelled())
         throw QueryCancelled();

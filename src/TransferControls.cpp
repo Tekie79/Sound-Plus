@@ -185,6 +185,42 @@ void TransferController::execute(TransferRequest r, TransferArtifact prepared)
             }
             fields->setProperty("status", "Placed");
             placedTrack = (int)result["track"];
+            // Design markers inside the transferred range follow the verified placement. A marker
+            // failure is recorded in the receipt but never undoes or misreports the placement.
+            if (r.design && !r.design->markers.empty())
+            {
+                juce::Array<juce::var> markers;
+                const auto end = r.last < 0 ? std::numeric_limits<int64_t>::max() : r.last;
+                for (const auto &m : r.design->markers)
+                    if (m.frame >= r.first && m.frame < end)
+                    {
+                        auto v = juce::var(new juce::DynamicObject());
+                        v.getDynamicObject()->setProperty("id", m.id);
+                        v.getDynamicObject()->setProperty("name", m.name);
+                        v.getDynamicObject()->setProperty("seconds", (double)(m.frame - r.first) / r.design->sampleRate);
+                        markers.add(v);
+                    }
+                if (!markers.isEmpty())
+                {
+                    auto markerRequest = juce::var(new juce::DynamicObject());
+                    auto *o = markerRequest.getDynamicObject();
+                    o->setProperty("operation", "markers");
+                    o->setProperty("target", target);
+                    o->setProperty("recordFrame", result["recordFrame"]);
+                    o->setProperty("markers", markers);
+                    try
+                    {
+                        fields->setProperty("markers", callResolveTransfer(bridge, markerRequest, [] { return false; }));
+                    }
+                    catch (const std::exception &e)
+                    {
+                        auto failure = juce::var(new juce::DynamicObject());
+                        failure.getDynamicObject()->setProperty("ok", false);
+                        failure.getDynamicObject()->setProperty("error", juce::String::fromUTF8(e.what()));
+                        fields->setProperty("markers", failure);
+                    }
+                }
+            }
         }
         else
             fields->setProperty("status", "Ready to drag");

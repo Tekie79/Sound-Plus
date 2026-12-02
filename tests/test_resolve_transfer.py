@@ -67,5 +67,55 @@ class FairlightDurationTests(unittest.TestCase):
                     bridge.fairlight_duration(timeline, 44100, 44100)
 
 
+class MarkerTests(unittest.TestCase):
+    def timeline(self):
+        timeline = Mock()
+        values = {"timelineFrameRate": "25", "timelineDropFrameTimecode": "0"}
+        timeline.GetSetting.side_effect = values.__getitem__
+        timeline.GetCurrentTimecode.return_value = "01:00:00:00"
+        timeline.GetStartTimecode.return_value = "01:00:00:00"
+        timeline.GetStartFrame.return_value = 90000
+        store = {}
+
+        def add(frame, color, name, note, duration, custom):
+            store[frame] = {"color": color, "name": name, "customData": custom}
+            return True
+
+        timeline.AddMarker.side_effect = add
+        timeline.GetMarkers.side_effect = lambda: dict(store)
+        return timeline, store
+
+    def test_markers_follow_the_verified_placement(self):
+        timeline, store = self.timeline()
+        identity = {"project": "p", "timeline": "t"}
+        request = {"target": identity, "recordFrame": 90050,
+                   "markers": [{"id": "m1", "name": "Hit", "seconds": 0}, {"id": "m2", "name": "Tail", "seconds": 2.0}]}
+        response = {}
+        with patch.object(bridge, "same_target", return_value=(None, None, timeline, identity)):
+            bridge.add_markers(request, response)
+        self.assertTrue(response["ok"])
+        self.assertEqual(sorted(store), [50, 100])  # Offsets from the timeline start at 25 fps.
+        self.assertEqual(store[50]["customData"], "soundplus:m1")
+
+    def test_existing_marker_is_skipped_not_replaced(self):
+        timeline, store = self.timeline()
+        store[50] = {"customData": "user"}
+        identity = {"project": "p", "timeline": "t"}
+        response = {}
+        with patch.object(bridge, "same_target", return_value=(None, None, timeline, identity)):
+            bridge.add_markers({"target": identity, "recordFrame": 90050,
+                                "markers": [{"id": "m1", "name": "Hit", "seconds": 0}]}, response)
+        self.assertEqual(store[50], {"customData": "user"})
+        self.assertEqual(len(response["skipped"]), 1)
+
+    def test_bad_colour_is_refused(self):
+        timeline, _ = self.timeline()
+        identity = {"project": "p", "timeline": "t"}
+        with patch.object(bridge, "same_target", return_value=(None, None, timeline, identity)):
+            with self.assertRaisesRegex(RuntimeError, "colour"):
+                bridge.add_markers({"target": identity, "recordFrame": 90050, "color": "Ultraviolet",
+                                    "markers": []}, {})
+
+
 if __name__ == "__main__":
     unittest.main()

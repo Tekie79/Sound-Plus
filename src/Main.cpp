@@ -58,12 +58,23 @@ class SoundPlusApplication final : public juce::JUCEApplication
         }
         if (catalogLocked || !instanceLock->enter(0))
         {
+            // Bring the window that owns this catalog forward and say which catalog it is.
+            if (auto owner = dir.getChildFile("owner.json"); owner.existsAsFile())
+                if (auto pid = (int)juce::JSON::parse(owner)["pid"]; pid > 0)
+                    sp::activateProcess(pid);
             juce::AlertWindow::showMessageBoxAsync(
                 juce::MessageBoxIconType::WarningIcon, "SoundPlus is already open",
-                "This catalog is already in use by another SoundPlus window.");
-            quit();
+                "The catalog in \"" + dir.getFullPathName() +
+                    "\" is in use by another SoundPlus window, which has been brought to the front.",
+                "OK", nullptr, juce::ModalCallbackFunction::create([](int) { juce::JUCEApplication::quit(); }));
             return;
         }
+        {
+            auto *owner = new juce::DynamicObject();
+            owner->setProperty("pid", (int)::getpid());
+            dir.getChildFile("owner.json").replaceWithText(juce::JSON::toString(juce::var(owner)));
+        }
+        applyPendingCatalogRestore(dir);
         bool enableAI = !args.contains("--disable-ai");
         if (planAt >= 0 && planAt + 1 < args.size())
             enableAI =
@@ -94,6 +105,27 @@ class SoundPlusApplication final : public juce::JUCEApplication
                                                         juce::File(args[outputAt + 1]),
                                                         &window->workstation->designer);
         }
+    }
+    static void applyPendingCatalogRestore(const juce::File &dir)
+    {
+        // Scheduled from "Restore catalog backup…"; runs before any catalog connection opens.
+        auto marker = dir.getChildFile("restore-pending.json");
+        if (!marker.existsAsFile())
+            return;
+        auto name = juce::JSON::parse(marker)["backup"].toString();
+        marker.deleteFile();
+        auto catalog = dir.getChildFile("library.sqlite");
+        auto backup = dir.getChildFile(name);
+        juce::String error;
+        if (name.isEmpty() || name.containsAnyOf("/\\") || backup.getParentDirectory() != dir ||
+            !sp::restoreCatalogBackup(catalog, backup, error))
+            juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
+                                                   "Catalog restore failed",
+                                                   (error.isEmpty() ? juce::String("Invalid backup request") : error) +
+                                                       ". The current catalog was kept.");
+        else
+            juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "Catalog restored",
+                                                   "Restored " + name + ". The previous catalog was kept beside it.");
     }
     void shutdown() override
     {

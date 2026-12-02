@@ -1,4 +1,5 @@
 #include "InputRecording.h"
+#include "FileSync.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -69,7 +70,7 @@ void writeAll(int fd, const void *data, size_t bytes)
 void syncPath(const juce::File &file)
 {
     int fd = ::open(file.getFullPathName().toRawUTF8(), O_RDONLY);
-    bool ok = fd >= 0 && ::fsync(fd) == 0;
+    bool ok = sp::fullSync(fd);
     if (fd >= 0)
         ::close(fd);
     require(ok, "Recording storage sync failed");
@@ -83,7 +84,7 @@ void atomicJson(const juce::File &path, const juce::var &value)
     try
     {
         writeAll(fd, data.toRawUTF8(), data.getNumBytesAsUTF8());
-        require(::fsync(fd) == 0, "Cannot sync recording journal");
+        require(sp::fullSync(fd), "Cannot sync recording journal");
     }
     catch (...)
     {
@@ -384,6 +385,8 @@ void InputRecordingStore::append(const float *pcm, int frames, int channels, int
 void InputRecordingStore::checkpoint()
 {
     for (int fd : handles)
+        // Periodic checkpoint during capture: plain fsync keeps the writer's latency bounded;
+        // finalization (syncPath) issues the full drive-cache flush.
         require(::fsync(fd) == 0, "Recording source sync failed");
     atomicJson(partial.getChildFile("journal.json"),
                journal("recording", "Interrupted recordings require deliberate recovery"));

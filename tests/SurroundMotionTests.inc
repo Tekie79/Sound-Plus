@@ -271,8 +271,14 @@ void nativeDeviceMotion(const File &root, const File &app, DesignDocument docume
     o->setProperty("cpuDeltaSeconds", (double)after["cpuSeconds"] - (double)before["cpuSeconds"]);
     o->setProperty("receiptBytes", receipt["receiptBytes"]);
     check(root.getChildFile("device.json").replaceWithText(JSON::toString(report)), "Retain device receipt");
+    const auto secondPassFrom = (int64_t)audio.status()["sourceSample"];
     check(session.beginSquareTouch(owner, {.3, .8}), "Start a second pass before Stop");
     pump(105);
+    // A fixed 105 ms window flaked when the device was slow to resume: Stop must follow at least one
+    // processed block of this pass, so wait for the device clock to advance by two buffers first.
+    const auto secondPassBuffer = std::max<int64_t>(64, (int64_t)audio.status()["bufferFrames"]);
+    wait([&] { return (int64_t)audio.status()["sourceSample"] >= secondPassFrom + 2 * secondPassBuffer; },
+         "Second pass reaches the device before Stop");
     session.stop();
     wait([&] { return !session.squareTouchBusy(); }, "Stop retains the acknowledged pass safely");
     check((int)received["pointCount"] >= 1 && (bool)received["interrupted"],

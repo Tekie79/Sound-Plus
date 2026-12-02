@@ -478,6 +478,40 @@ void LibraryView::collectionMenu(bool selection, const juce::String &node, juce:
                         safe->collectionMenu(false, id);
                 });
     }
+    if (selection && selectedAsset && snapshot.semantic.ready && search.getText().trim().isNotEmpty() &&
+        !isMetadataQuery(search.getText()))
+    {
+        // Relevance feedback for this AI search; stored locally per catalog.
+        auto query = search.getText().trim();
+        auto assetId = selectedAsset->id;
+        juce::PopupMenu feedback;
+        for (int value : {1, -1, 0})
+            add(feedback,
+                value > 0 ? "Good match" : value < 0 ? "Poor match" : "Clear rating",
+                [safe, query, assetId, value]
+                {
+                    if (!safe)
+                        return;
+                    CollectionEdit e;
+                    e.action = "meta-feedback";
+                    e.id = assetId;
+                    e.name = query;
+                    e.position = value;
+                    safe->submitCollectionEdit(std::move(e));
+                });
+        add(feedback, "Reset all search feedback",
+            [safe]
+            {
+                if (!safe)
+                    return;
+                CollectionEdit e;
+                e.action = "meta-feedback";
+                e.position = 0;
+                safe->submitCollectionEdit(std::move(e));
+            });
+        menu.addSubMenu(juce::String::fromUTF8("Rate for “") + query.substring(0, 40) + juce::String::fromUTF8("”"),
+                        feedback);
+    }
     if (selection && collectionScope.isNotEmpty() && collectionScope != "favorites" &&
         collectionScope != "recent")
         add(menu, juce::String::fromUTF8("Collection Actions…"),
@@ -485,6 +519,36 @@ void LibraryView::collectionMenu(bool selection, const juce::String &node, juce:
             {
                 if (safe)
                     safe->collectionMenu(false, id);
+            });
+    menu.addSeparator();
+    // LIB-08: the organization (collections, favorites, tag edits) as a portable backup file.
+    for (bool restore : {false, true})
+        add(menu, juce::String::fromUTF8(restore ? "Restore Organization…" : "Back Up Organization…"),
+            [safe, restore]
+            {
+                if (!safe)
+                    return;
+                safe->chooser = std::make_unique<juce::FileChooser>(
+                    restore ? "Restore an organization backup" : "Back up collections, favorites and tags",
+                    juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                        .getChildFile(restore ? juce::String()
+                                              : "SoundPlus Organization " +
+                                                    juce::Time::getCurrentTime().formatted("%Y-%m-%d") +
+                                                    ".json"),
+                    "*.json", true);
+                safe->chooser->launchAsync(
+                    (restore ? juce::FileBrowserComponent::openMode : juce::FileBrowserComponent::saveMode) |
+                        juce::FileBrowserComponent::canSelectFiles |
+                        (restore ? 0 : juce::FileBrowserComponent::warnAboutOverwriting),
+                    [safe, restore](const juce::FileChooser &c)
+                    {
+                        if (!safe || c.getResult() == juce::File())
+                            return;
+                        CollectionEdit e;
+                        e.action = restore ? "meta-org-restore" : "meta-org-backup";
+                        e.name = c.getResult().getFullPathName();
+                        safe->submitCollectionEdit(std::move(e));
+                    });
             });
     menu.addSeparator();
     add(menu, juce::String::fromUTF8("New Collection…"),

@@ -382,6 +382,12 @@ juce::var AudioClient::status()
         object->setProperty("captureReservationId", (juce::int64)captureReservationId.load());
         object->setProperty("captureReserved", captureReserved.load());
         object->setProperty("intentGeneration", (juce::int64)playbackGeneration.load());
+        if (restartNotice.isNotEmpty() && juce::Time::getMillisecondCounterHiRes() > restartNoticeUntil)
+        {
+            if (copy["error"].toString() == restartNotice)
+                object->setProperty("error", juce::String());
+            restartNotice.clear();
+        }
         if (restartNotice.isNotEmpty() && copy["error"].toString().isEmpty())
             object->setProperty("error", restartNotice);
         object->setProperty("helperRestarts", healthEvents.size());
@@ -670,6 +676,7 @@ void AudioClient::run()
             latest = message("status");
             restartNotice = explicitRestart ? "Audio device reconnected. Select a sound to audition again."
                                             : "Audio process restarted. Select a sound to audition again.";
+            restartNoticeUntil = juce::Time::getMillisecondCounterHiRes() + restartNoticeLifetimeMs;
             latest.getDynamicObject()->setProperty("error", restartNotice);
         }
         if (explicitRestart)

@@ -193,7 +193,8 @@ bool isMetadataQuery(const juce::String &q)
     {
         auto f = editableMetadataKeys();
         f.addArray(
-            {"meta", "channels", "min", "max", "type", "generated", "missing", "favorite", "review", "tag"});
+            {"meta", "channels", "min", "max", "type", "generated", "missing", "favorite", "review", "tag",
+             "status"});
         return f;
     }();
     for (auto &token : juce::StringArray::fromTokens(q, " \t", "\""))

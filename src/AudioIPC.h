@@ -92,6 +92,9 @@ class AudioClient
     bool desiredPlaying = false;
     juce::String desiredId;
     juce::String restartNotice;
+    // The notice is informational: it clears on the next audition or after this many ms.
+    static constexpr double restartNoticeLifetimeMs = 8000;
+    double restartNoticeUntil = 0;
     juce::var health{new juce::DynamicObject()};
     juce::Array<juce::var> healthEvents;
 };

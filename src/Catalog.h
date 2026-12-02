@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_core/juce_core.h>
+namespace juce { class AudioFormatReader; }
 #include <sqlite3.h>
 #include "ChannelLayout.h"
 #include <vector>
@@ -60,7 +61,7 @@ struct CollectionState
     int favorites = 0, recent = 0;
     bool canUndo = false, canRedo = false;
     uint64_t version = 0;
-    juce::String error;
+    juce::String error, notice;
 };
 struct BookmarkRequest
 {
@@ -133,6 +134,18 @@ bool supportedExtension(const juce::File &);
 // Frames physically present in an uncompressed (memory-mappable) PCM file. Returns `declared` when the
 // format is compressed or cannot be mapped; those codecs report their own decode errors.
 int64_t availablePcmFrames(const juce::File &, int64_t declared);
+// First frame holding a NaN/Inf sample in floating-point audio, or -1 (none, integer PCM, or the
+// file exceeds maximumBytes of decoded samples).
+int64_t firstNonFiniteFrame(juce::AudioFormatReader &, int64_t maximumBytes = 512LL * 1024 * 1024);
+
+// Newest catalog schema this build writes; older catalogs are backed up before migration.
+inline constexpr int64_t currentSchemaVersion = 9;
+// "<catalog>.v<N>.bak": the complete pre-migration copy of schema N (PRJ-04). Newest first.
+juce::File catalogBackupFile(const juce::File &catalog, int64_t schemaVersion);
+juce::Array<juce::File> catalogBackups(const juce::File &catalog);
+// Replaces a closed catalog with a backup. The replaced catalog is kept as
+// "<catalog>.before-restore-<time>", never deleted.
+bool restoreCatalogBackup(const juce::File &catalog, const juce::File &backup, juce::String &error);
 
 // Each connection belongs to exactly one worker. UI and audio never call SQLite.
 class Catalog
@@ -156,6 +169,13 @@ class Catalog
     void editMetadata(const CollectionEdit &);
     juce::var metadataManifest(const std::vector<BookmarkRequest> &);
     void importMetadata(const juce::var &);
+    // LIB-08 organization backup. Import returns a human-readable report of what was restored/skipped.
+    juce::var exportOrganization();
+    // Local relevance feedback for AI search: +1 good / -1 poor per (normalized query, asset).
+    // value 0 removes one rating; an empty asset with value 0 clears all feedback.
+    std::map<juce::String, int> searchFeedback(const juce::String &query);
+    void setSearchFeedback(const juce::String &query, const juce::String &asset, int value);
+    juce::String importOrganization(const juce::var &);
 
     void setSemanticFilter(juce::String q)
     {
@@ -225,6 +245,7 @@ class Catalog
     void exec(const char *);
 
   private:
+    void backupBeforeMigration(const juce::File &catalog, int64_t schemaVersion);
     juce::String activeScope, semanticFilter;
     bool scopedBrowse = false;
     juce::String referenceWhere(const juce::String &, const juce::String &);

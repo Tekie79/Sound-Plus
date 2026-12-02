@@ -14,7 +14,8 @@ namespace
 {
 const auto &bg = ui::background, &panel = ui::surface, &line = ui::line, &text = ui::text, &muted = ui::muted,
            &accent = ui::accent;
-const juce::Colour amber{0xffffc384};
+// Warning ink follows the active theme (was a fixed light amber, invisible on Daylight).
+const auto &amber = ui::warning;
 enum MetadataColumn { statusColumn = 5, categoryColumn = 7, descriptionColumn, formatColumn,
                       depthColumn, sizeColumn, modifiedColumn };
 struct MetadataColumnInfo { int id; const char *name; int width; };
@@ -163,6 +164,7 @@ LibraryView::LibraryView(const juce::File &db, const juce::File &executable, boo
                                                             &search,
                                                             &add,
                                                             &rescan,
+                                                            &needsAttention,
                                                             &play,
                                                             &restart,
                                                             &output,
@@ -254,8 +256,15 @@ LibraryView::LibraryView(const juce::File &db, const juce::File &executable, boo
     add.setTitle("Add existing sound folders");
     add.onClick = [this] { chooseFolder(); };
     rescan.onClick = [this] { library.rescan(); };
+    needsAttention.setVisible(false);
+    needsAttention.setTooltip("Show recordings that are unreadable, incomplete or offline");
+    needsAttention.onClick = [this]
+    {
+        const juce::String token("status:attention");
+        search.setText(search.getText().trim() == token ? juce::String() : token, juce::sendNotification);
+    };
     rescan.setTooltip("Rescan source folders");
-    play.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff334c61));
+    play.setColour(juce::TextButton::buttonColourId, ui::playButton);
     play.setPrimary();
     play.onClick = [this] { toggle(); };
     designer.onClick = [this]
@@ -710,7 +719,7 @@ void LibraryView::AuditionMeter::paint(juce::Graphics &g)
         g.drawHorizontalLine(juce::roundToInt(yAt(tick)), area.getX(), bar.getX() - 1.f);
     if (held > 0.f)
     {
-        g.setColour(held >= 1.f ? juce::Colour(0xffef7274) : held >= .9f ? amber : text);
+        g.setColour(held >= 1.f ? ui::danger : held >= .9f ? amber : text);
         g.fillRect(bar.withY(yAt(held)).withHeight(1.5f));
     }
 }
@@ -840,7 +849,9 @@ void LibraryView::resized()
     add.setBounds(sidebar - 42, 11, 30, 30);
     externalReference.setBounds(right - 31, 49, 31, 34);
     rescan.setBounds(sidebar - 44, 54, 32, 28);
-    summary.setBounds(left + 112, 15, std::max(0, listing.getWidth() - 114), 24);
+    const int attentionWidth = needsAttention.isVisible() ? 168 : 0;
+    summary.setBounds(left + 112, 15, std::max(0, listing.getWidth() - 114 - attentionWidth), 24);
+    needsAttention.setBounds(right - attentionWidth, 15, attentionWidth, 24);
     search.setBounds(left, 49, std::max(88, listing.getWidth() - 206), 34);
     filterMetadata.setBounds(right - 199, 49, 30, 34);
     columnsButton.setBounds(right - 164, 49, 94, 34);
@@ -2289,6 +2300,11 @@ void LibraryView::timerCallback()
             newCollectionScope.clear();
             status.setText(next.organization.error, juce::dontSendNotification);
         }
+        else if (next.organization.notice.isNotEmpty())
+        {
+            scanSummary = next.organization.notice;
+            scanSummaryUntil = juce::Time::getMillisecondCounterHiRes() + 12000;
+        }
     }
     inspectFavorite();
     auto bookmarkKey = currentBookmarkKey();
@@ -2311,7 +2327,10 @@ void LibraryView::timerCallback()
     snapshot.progress = next.progress;
     snapshot.headersRead = next.headersRead;
     const auto &ai = next.semantic;
-    aiStatusLabel.setText(ai.enabled ? ai.status : "Local AI disabled for this session",
+    // An unavailable model names its actual cause (e.g. the missing file) on the second line,
+    // not only in the tooltip, so the status is actionable.
+    aiStatusLabel.setText(ai.enabled ? ai.status + (!ai.ready && ai.error.isNotEmpty() ? "\n" + ai.error : juce::String())
+                                     : "Local AI disabled for this session",
                           juce::dontSendNotification);
     aiStatusLabel.setTooltip(
         ai.error + "\nModel: " + ai.model + "\nPreprocessing: " + ai.preprocessing +
@@ -2388,7 +2407,7 @@ void LibraryView::timerCallback()
         table.repaint();
         sources.repaint();
         repaint();
-        int total = 0, ready = 0, failed = 0, offline = 0;
+        int total = 0, ready = 0, failed = 0, offline = 0, offlineRecordings = 0;
         bool scanning = false;
         juce::String sourceError;
         for (auto &r : snapshot.roots)
@@ -2397,11 +2416,34 @@ void LibraryView::timerCallback()
             ready += r.ready;
             failed += r.failed;
             if (!r.online)
+            {
                 ++offline;
+                offlineRecordings += r.discovered;
+            }
             scanning |= r.scanning;
             if (r.error.isNotEmpty())
                 sourceError = r.error;
         }
+        const int attention = failed + offlineRecordings;
+        if (needsAttention.isVisible() != (attention > 0))
+        {
+            needsAttention.setVisible(attention > 0);
+            resized();
+        }
+        needsAttention.setButtonText("Needs attention (" + juce::String(attention) + ")");
+        if (wasScanning && !scanning)
+        {
+            // Import summary: one glanceable line once a scan settles, then normal status returns.
+            scanSummary = juce::String::fromUTF8("Scan complete  ·  ") + juce::String(ready) + " ready" +
+                          (attention > 0 ? juce::String::fromUTF8("  ·  ") + juce::String(attention) +
+                                               " need attention"
+                                         : juce::String()) +
+                          (offline > 0 ? juce::String::fromUTF8("  ·  ") + juce::String(offline) +
+                                             " offline folders"
+                                       : juce::String());
+            scanSummaryUntil = juce::Time::getMillisecondCounterHiRes() + 10000;
+        }
+        wasScanning = scanning;
         summary.setText(juce::String(snapshot.total) + " results" + juce::String::fromUTF8("  ·  ") +
                             juce::String(total) + juce::String::fromUTF8(" indexed  ·  ") +
                             juce::String(ready) + " ready" +
@@ -2417,7 +2459,10 @@ void LibraryView::timerCallback()
     }
     else if (next.error.isNotEmpty())
         status.setText(next.error, juce::dontSendNotification);
-    if (next.error.isEmpty() && next.organization.error.isEmpty())
+    if (next.error.isEmpty() && next.organization.error.isEmpty() && scanSummary.isNotEmpty() &&
+        juce::Time::getMillisecondCounterHiRes() < scanSummaryUntil)
+        status.setText(scanSummary, juce::dontSendNotification);
+    else if (next.error.isEmpty() && next.organization.error.isEmpty())
         status.setText(progressText + (snapshot.newResultsAvailable
                                            ? " | Updated results available - Refresh Results"
                                            : ""),

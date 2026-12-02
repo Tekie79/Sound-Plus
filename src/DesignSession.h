@@ -1,4 +1,5 @@
 #pragma once
+#include "CueSheet.h"
 #include "DesignAudio.h"
 #include "AutomationMidi.h"
 #include "AudioIPC.h"
@@ -186,6 +187,8 @@ class DesignSession final : public juce::Component, private juce::Timer
     void reorderPoolEntry(const juce::String &layer, const juce::String &entry, int delta);
     void setPoolEntryEnabled(const juce::String &layer, const juce::String &entry, bool);
     void lockPoolChoice(const juce::String &layer, bool);
+    void setPoolEntryWeight(const juce::String &layer, const juce::String &entry, int weight);
+    void setPoolNoRepeat(const juce::String &layer, int window);
     void relinkPoolEntry(const juce::String &layer, const juce::String &entry, const juce::File &);
     void play();
     void playAccurate();
@@ -196,6 +199,7 @@ class DesignSession final : public juce::Component, private juce::Timer
                        double db = 0);
     void prepareSourcePool(const juce::String &layer, bool enabled);
     void seek(int64_t);
+    int importCueMarkers(const std::vector<CuePoint> &);
     void addMarker(int64_t frame = -1);
     void navigateMarker(int direction);
     void stop();

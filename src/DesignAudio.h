@@ -73,6 +73,9 @@ class DesignReader
     struct Impl;
     std::unique_ptr<Impl> impl;
 };
+// Converts a finished 16/24-bit WAV to AIFF and proves every sample identical (EXP-01).
+void writeVerifiedAiff(const juce::File &wav, const juce::File &aiff, int bits,
+                       const std::function<bool()> &cancelled = [] { return false; });
 DesignOutput renderDesign(const DesignDocument &, const juce::File &folder, const DesignRenderSettings &,
                           const std::function<bool()> &cancelled,
                           const std::function<void(double)> &progress);

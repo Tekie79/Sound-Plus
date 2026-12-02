@@ -296,6 +296,47 @@ def place(request, response):
                      playhead, rate, drop)
 
 
+MARKER_COLORS = {"Blue", "Cyan", "Green", "Yellow", "Red", "Pink", "Purple", "Fuchsia", "Rose",
+                 "Lavender", "Sky", "Mint", "Lemon", "Sand", "Cocoa", "Cream"}
+
+
+def add_markers(request, response):
+    """Publish design markers relative to a verified placement (recordFrame, absolute)."""
+    _, _, timeline, identity = same_target(request["target"])
+    response.update(identity)
+    _, _, rate, _ = timing(timeline)
+    start = timeline.GetStartFrame()
+    require(isinstance(start, (float, int)), "Resolve timeline start is unavailable")
+    record = int(request["recordFrame"])
+    require(record >= start, "Marker anchor precedes the timeline start")
+    color = request.get("color", "Sand")
+    require(color in MARKER_COLORS, "Unsupported Resolve marker colour")
+    markers = request.get("markers", [])
+    require(isinstance(markers, list) and len(markers) <= 512, "Too many markers in one request")
+    existing = timeline.GetMarkers() or {}
+    added, skipped = [], []
+    for marker in markers:
+        seconds = float(marker["seconds"])
+        require(seconds >= 0, "Marker precedes the transferred range")
+        # Resolve marker frames are offsets from the timeline start on the record frame clock.
+        offset = record - int(start) + int(round(Fraction(seconds).limit_denominator(1000000) * rate))
+        name = str(marker.get("name", ""))[:128] or "SoundPlus marker"
+        custom = "soundplus:" + str(marker.get("id", ""))[:64]
+        if offset in existing:
+            skipped.append({"id": marker.get("id"), "frame": offset, "reason": "A marker already exists there"})
+            continue
+        if timeline.AddMarker(offset, color, name, str(marker.get("note", ""))[:512], 1, custom):
+            added.append({"id": marker.get("id"), "frame": offset})
+        else:
+            skipped.append({"id": marker.get("id"), "frame": offset, "reason": "Resolve rejected the marker"})
+    # Verify by reading back: a marker counts only if Resolve now reports it with our custom data.
+    after = timeline.GetMarkers() or {}
+    verified = [m for m in added if after.get(m["frame"], {}).get("customData", "").startswith("soundplus:")]
+    response.update({"ok": len(verified) == len(added), "added": verified, "skipped": skipped,
+                     "timelineRate": str(rate)})
+    require(len(verified) == len(added), "Resolve did not retain every added marker")
+
+
 def main(source, destination):
     response = {"ok": False}
     try:
@@ -307,6 +348,8 @@ def main(source, destination):
             response["ok"] = True
         elif request["operation"] == "place":
             place(request, response)
+        elif request["operation"] == "markers":
+            add_markers(request, response)
         else:
             raise RuntimeError("Unknown transfer request")
     except Exception as error:

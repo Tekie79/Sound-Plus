@@ -1,4 +1,5 @@
 #include "SfxGeneration.h"
+#include "FileSync.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_cryptography/juce_cryptography.h>
 #include <fcntl.h>
@@ -122,7 +123,7 @@ Candidate decode(const juce::String &json)
 void promote(const juce::File &stage, const juce::File &target)
 {
     int fd = ::open(stage.getFullPathName().toRawUTF8(), O_RDONLY | O_NOFOLLOW);
-    bool synced = fd >= 0 && ::fsync(fd) == 0;
+    bool synced = sp::fullSync(fd);
     if (fd >= 0)
         ::close(fd);
     require(synced && renamex_np(stage.getFullPathName().toRawUTF8(), target.getFullPathName().toRawUTF8(),

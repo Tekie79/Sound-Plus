@@ -134,6 +134,8 @@ struct SourcePoolEntry
     LayerRouting routing;
     ChannelLayout reviewedBus;
     bool external = false, enabled = true, reviewed = false;
+    // SMP-02: relative selection weight (1–10). 1 everywhere keeps the original uniform policy.
+    int weight = 1;
 };
 struct SourceTriggerMidi
 {
@@ -149,6 +151,8 @@ struct SourcePool
     std::optional<SourceTriggerMidi> triggerMidi;
     juce::String policy = "explicit-v1";
     uint64_t seed = 0, ordinal = 0;
+    // SMP-02: never repeat any of the previous N choices when an alternative exists (0 = off).
+    int noRepeat = 0;
 };
 constexpr size_t maxPoolEntries = 64;
 struct SourceVoiceBinding
@@ -354,6 +358,11 @@ struct DesignRenderSettings
     bool normalize = false, dither = false;
     juce::String layout; // Empty = legacy channels; "same" = current design layout.
     bool splitMono = false;
+    // EXP-04: write the BWF bext TimeReference (render start, in output-rate samples). Opt-in so
+    // existing renders stay byte-identical.
+    bool timeReference = false;
+    // EXP-01: also publish a sample-identical AIFF beside the WAV (16/24-bit only).
+    bool aiffCopy = false;
 };
 struct SpatialValue
 {

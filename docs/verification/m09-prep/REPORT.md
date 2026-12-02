@@ -43,4 +43,6 @@ python3 scripts/m09_acceptance.py --checkout "$rc" \
   --check-run "$PWD/docs/verification/m09-prep/run.json"
 ```
 
+> **Correction (2026-12-01 E2E audit, O1):** `build/semantic/model-pack` lacks `text_model_quantized.onnx`, so AI search reports the missing file and falls back to filename search. Omit `--model-dir` to use the complete installed pack under `~/Library/Application Support/SoundPlus/Models/`, or reinstall the pack into `build/semantic/model-pack` before running SRCH/M08 cases.
+
 The native validation re-read the receipt and refused a second initialization, the previous development executable, and the pre-candidate source revision. [CLI results](validation.json)

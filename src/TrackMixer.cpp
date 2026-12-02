@@ -344,7 +344,7 @@ struct TrackMixer::Strip final : juce::Component
         }
         if (clip)
         {
-            g.setColour(juce::Colour(0xffdfab63));
+            g.setColour(ui::clipIndicator);
             g.fillEllipse((float)reset.getX() + 3, (float)reset.getY() + 2, 4.f, 4.f);
         }
     }

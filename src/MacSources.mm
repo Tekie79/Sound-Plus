@@ -65,6 +65,14 @@ void activateDesktopApplication()
     [[NSApplication sharedApplication] setActivationPolicy:NSApplicationActivationPolicyRegular];
     [[NSApplication sharedApplication] activateIgnoringOtherApps:YES];
 }
+void activateProcess(int pid)
+{
+    @autoreleasepool
+    {
+        if (auto *app = [NSRunningApplication runningApplicationWithProcessIdentifier:(pid_t)pid])
+            [app activateWithOptions:NSApplicationActivateAllWindows];
+    }
+}
 VolumeLocation volumeLocation(const juce::File &file)
 {
     @autoreleasepool

@@ -1,4 +1,5 @@
 #include "SourcePools.h"
+#include <deque>
 #include "DesignLive.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <set>
@@ -270,8 +271,11 @@ void validatePool(const DesignLayer &l, const ChannelLayout &bus)
         return;
     const auto &p = *l.pool;
     if (p.id.isEmpty() || p.entries.empty() || p.entries.size() > maxPoolEntries ||
-        (p.policy != "explicit-v1" && p.policy != poolChoicePolicy))
+        !knownPoolPolicy(p.policy) || p.noRepeat < 0 || p.noRepeat > 8)
         throw std::runtime_error("Invalid source pool (1–64 entries)");
+    for (auto &e : p.entries)
+        if (e.weight < 1 || e.weight > 10)
+            throw std::runtime_error("Source pool weights must be 1–10");
     std::set<juce::String> ids;
     const SourcePoolEntry *selected = nullptr;
     for (auto &e : p.entries)
@@ -294,8 +298,81 @@ void validatePool(const DesignLayer &l, const ChannelLayout &bus)
         canonical(routingJson(selected->routing)) != canonical(routingJson(l.routing)))
         throw std::runtime_error("Active layer and selected alternate disagree");
 }
+bool usesWeightedChoice(const SourcePool &p)
+{
+    return p.noRepeat > 0 ||
+           std::any_of(p.entries.begin(), p.entries.end(), [](auto &e) { return e.enabled && e.weight != 1; });
+}
+namespace
+{
+uint64_t poolHash(const char *policy, uint64_t seed, const juce::String &layer, const juce::String &pool,
+                  uint64_t ordinal)
+{
+    uint64_t hash = 14695981039346656037ULL;
+    for (auto text : {juce::String(policy), juce::String(seed), layer, pool, juce::String(ordinal)})
+    {
+        for (auto *c = text.toRawUTF8(); *c; ++c)
+        {
+            hash ^= (uint8_t)*c;
+            hash *= 1099511628211ULL;
+        }
+        hash ^= 0;
+        hash *= 1099511628211ULL;
+    }
+    hash ^= hash >> 30;
+    hash *= 0xbf58476d1ce4e5b9ULL;
+    hash ^= hash >> 27;
+    hash *= 0x94d049bb133111ebULL;
+    hash ^= hash >> 31;
+    return hash;
+}
+// Weighted, no-repeat choice. Deterministic: choice k depends only on (seed, layer, pool, k) and the
+// previous N choices, which are recomputed from ordinal 0, so any ordinal replays identically.
+juce::String chooseWeighted(const SourcePool &p, uint64_t seed, const juce::String &layer, uint64_t ordinal)
+{
+    std::vector<std::pair<juce::String, int>> entries;
+    for (auto &e : p.entries)
+        if (e.enabled)
+            entries.emplace_back(e.id, std::clamp(e.weight, 1, 10));
+    std::sort(entries.begin(), entries.end());
+    std::deque<juce::String> recent;
+    juce::String choice;
+    for (uint64_t k = 0; k <= ordinal; ++k)
+    {
+        std::vector<std::pair<juce::String, int>> eligible;
+        for (auto &e : entries)
+            if (std::find(recent.begin(), recent.end(), e.first) == recent.end())
+                eligible.push_back(e);
+        if (eligible.empty())
+            eligible = entries;
+        uint64_t total = 0;
+        for (auto &e : eligible)
+            total += (uint64_t)e.second;
+        auto pick = poolHash(weightedPoolChoicePolicy, seed, layer, p.id, k) % total;
+        for (auto &e : eligible)
+        {
+            if (pick < (uint64_t)e.second)
+            {
+                choice = e.first;
+                break;
+            }
+            pick -= (uint64_t)e.second;
+        }
+        recent.push_back(choice);
+        while ((int)recent.size() > std::clamp(p.noRepeat, 0, 8))
+            recent.pop_front();
+    }
+    return choice;
+}
+} // namespace
 juce::String choosePoolEntry(const SourcePool &p, uint64_t seed, const juce::String &layer, uint64_t ordinal)
 {
+    if (usesWeightedChoice(p))
+    {
+        if (std::none_of(p.entries.begin(), p.entries.end(), [](auto &e) { return e.enabled; }))
+            throw std::runtime_error("Enable an alternative for source variation");
+        return chooseWeighted(p, seed, layer, ordinal);
+    }
     std::vector<juce::String> ids;
     for (auto &e : p.entries)
         if (e.enabled)
@@ -328,7 +405,7 @@ void resolvePoolChoices(DesignMix &m, uint64_t seed, uint64_t ordinal, double)
         {
             auto id = choosePoolEntry(*l.pool, seed, l.id, ordinal);
             activatePoolEntry(l, id, m.layout);
-            l.pool->policy = poolChoicePolicy;
+            l.pool->policy = usesWeightedChoice(*l.pool) ? weightedPoolChoicePolicy : poolChoicePolicy;
             l.pool->seed = seed;
             l.pool->ordinal = ordinal;
         }
@@ -349,6 +426,8 @@ juce::var poolEntryToJson(const SourcePoolEntry &e)
         put(v, "reviewedBus", layoutJson(e.reviewedBus));
     if (e.routing.interpretation.id.isNotEmpty())
         put(v, "routing", routingJson(e.routing));
+    if (e.weight != 1) // Omitted at the default so existing documents serialize identically.
+        put(v, "weight", e.weight);
     return v;
 }
 SourcePoolEntry poolEntryFromJson(const juce::var &v)
@@ -371,6 +450,7 @@ SourcePoolEntry poolEntryFromJson(const juce::var &v)
         e.reviewedBus = layoutFromJson(v["reviewedBus"]);
     if (v.hasProperty("routing"))
         e.routing = routingFromJson(v["routing"]);
+    e.weight = v.hasProperty("weight") ? (int)v["weight"] : 1;
     shape(e);
     return e;
 }
@@ -397,6 +477,8 @@ juce::var sourcePoolToJson(const SourcePool &p)
     put(v, "policy", p.policy);
     put(v, "seed", juce::String(p.seed));
     put(v, "ordinal", juce::String(p.ordinal));
+    if (p.noRepeat > 0)
+        put(v, "noRepeat", p.noRepeat);
     juce::Array<juce::var> entries;
     for (auto &e : p.entries)
         entries.add(poolEntryToJson(e));
@@ -430,6 +512,7 @@ SourcePool sourcePoolFromJson(const juce::var &v)
     p.policy = v["policy"].toString();
     p.seed = unsignedField(v["seed"]);
     p.ordinal = unsignedField(v["ordinal"]);
+    p.noRepeat = (int)v["noRepeat"];
     for (auto &e : *entries)
         p.entries.push_back(poolEntryFromJson(e));
     return p;
@@ -539,7 +622,7 @@ void validatePoolOrigins(const PerformTake &t)
         if (fingerprint == t.sources.end())
             throw std::runtime_error("Frozen pool fingerprint is missing");
         auto policy = origin["policy"].toString();
-        if (policy != "explicit-v1" && policy != poolChoicePolicy)
+        if (!knownPoolPolicy(policy))
             throw std::runtime_error("Unknown frozen source-choice policy");
         (void)unsignedField(origin["seed"]);
         (void)unsignedField(origin["ordinal"]);

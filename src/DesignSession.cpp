@@ -365,6 +365,21 @@ void DesignSession::addMarker(int64_t frame)
                                           std::max<int64_t>(0, frame < 0 ? d.playhead : frame)});
                  });
 }
+int DesignSession::importCueMarkers(const std::vector<CuePoint> &cues)
+{
+    if (takeBusy())
+        throw std::runtime_error("Finish the current take before importing markers");
+    if (document.markers.size() + cues.size() > 128)
+        throw std::runtime_error("A design holds at most 128 markers; remove some before importing");
+    editMetadata("Import CUE markers",
+                 [&](auto &d)
+                 {
+                     for (auto &cue : cues)
+                         d.markers.push_back({juce::Uuid().toString(), cue.name,
+                                              (int64_t)std::llround(cue.seconds * d.sampleRate)});
+                 });
+    return (int)cues.size();
+}
 void DesignSession::navigateMarker(int direction)
 {
     int64_t target = direction < 0 ? 0 : std::max<int64_t>(0, designPreviewEnd(document) - 1);

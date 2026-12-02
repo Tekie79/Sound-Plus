@@ -1,15 +1,15 @@
 # SoundPlus improvement plan (post-E2E audit)
 
-Baseline `dc36f6b` on `feature/m08-1-acoustic-m09-prep`. Inputs: [E2E audit report](E2E_AUDIT_REPORT.md) (findings F1–F3 fixed, O1–O11 open, spec gaps), Theme/UI source survey 2026-12-01. Status: **plan only — nothing below is implemented.**
+Baseline `dc36f6b` on `feature/m08-1-acoustic-m09-prep`. Inputs: [E2E audit report](E2E_AUDIT_REPORT.md) (findings F1–F3 fixed, O1–O11 open, spec gaps), Theme/UI source survey 2026-12-01. Status: **P0–P4 implemented; P5 not started (needs mockup approval); P6 owner-led.** Item-by-item status, deviations and evidence: [IMPROVEMENT_CHECKLIST.md](IMPROVEMENT_CHECKLIST.md).
 
 ```text
-		○  P0  Gate      Stabilize the qualification gate
-		○  P1  Safety    Protect catalog, designs and imports
-		○  P2  UX        Fix confusing states and accessibility
-		○  P3  Themes    Token theme system, current Dark stays default
-		○  P4  Spec      Close Core V1 functional gaps
-		○  P5  Design    Optional "Studio" design refresh (opt-in)
-		○  P6  Release   Freeze candidate, run M09, sign and notarize
+		✓  P0  Gate      Stabilize the qualification gate
+		✓  P1  Safety    Protect catalog, designs and imports
+		✓  P2  UX        Fix confusing states and accessibility
+		✓  P3  Themes    Token theme system, current Dark stays default
+		✓  P4  Spec      Close Core V1 functional gaps
+		○  P5  Design    Blocked: needs approved mockups first
+		○  P6  Release   Blocked: owner sessions, Developer ID
 ```
 
 ## Sequencing rule

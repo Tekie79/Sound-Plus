@@ -1,4 +1,5 @@
 #include "SurroundTouch.h"
+#include "FileSync.h"
 #include "AutomationWriter.h"
 #include "AdvancedIR.h"
 #include "NativeSampler.h"
@@ -2181,11 +2182,24 @@ DesignOutput renderDesign(const DesignDocument &d, const juce::File &folder,
     if (layoutAware)
         metadata.set(juce::WavAudioFormat::bwavDescription,
                      "SoundPlus layout:" + delivery.id + "; order:" + delivery.roles.joinIntoString(","));
+    if (settings.timeReference)
+    {
+        // TimeReference counts output-rate samples since midnight; the render start is the
+        // design timeline position, so spotting tools place the file where it was rendered from.
+        const auto start = (juce::int64)std::llround((long double)std::max<int64_t>(0, settings.first) *
+                                                     settings.sampleRate / d.sampleRate);
+        metadata.set(juce::WavAudioFormat::bwavTimeReference, juce::String(start));
+        metadata.set(juce::WavAudioFormat::bwavOriginator, "SoundPlus");
+        metadata.set(juce::WavAudioFormat::bwavOriginationDate,
+                     juce::Time::getCurrentTime().formatted("%Y-%m-%d"));
+        metadata.set(juce::WavAudioFormat::bwavOriginationTime,
+                     juce::Time::getCurrentTime().formatted("%H:%M:%S"));
+    }
     std::unique_ptr<juce::AudioFormatWriter> writer(
         layoutAware ? format.createWriterFor(stream.release(), settings.sampleRate, juceChannelSet(delivery),
                                              settings.bits, metadata, 0)
                     : format.createWriterFor(stream.release(), settings.sampleRate,
-                                             (unsigned)settings.channels, settings.bits, {}, 0));
+                                             (unsigned)settings.channels, settings.bits, metadata, 0));
     if (!writer)
         throw std::runtime_error("Cannot create WAV writer");
     DesignOutput result;
@@ -2489,10 +2503,69 @@ DesignOutput renderDesign(const DesignDocument &d, const juce::File &folder,
         return result;
     }
     verifyMixImpulses(effectiveInput.activeMix(), cancelled);
+    std::unique_ptr<juce::TemporaryFile> aiffStage;
+    const auto aiffTarget = target.withFileExtension("aiff");
+    if (settings.aiffCopy)
+    {
+        // Converted and verified before either file is published, so a failure leaves neither.
+        aiffStage = std::make_unique<juce::TemporaryFile>(aiffTarget, juce::TemporaryFile::useHiddenFile);
+        writeVerifiedAiff(staging.getFile(), aiffStage->getFile(), settings.bits, cancelled);
+    }
     if (!staging.overwriteTargetFileWithTemporary())
         throw std::runtime_error("Cannot publish durable WAV");
+    if (aiffStage && !aiffStage->overwriteTargetFileWithTemporary())
+        throw std::runtime_error("WAV published, but the AIFF copy could not be published");
     progress(1);
     return result;
+}
+void writeVerifiedAiff(const juce::File &wav, const juce::File &aiff, int bits,
+                       const std::function<bool()> &cancelled)
+{
+    if (bits != 16 && bits != 24)
+        throw std::runtime_error("AIFF export needs 16- or 24-bit depth");
+    juce::WavAudioFormat wavFormat;
+    juce::AiffAudioFormat aiffFormat;
+    std::unique_ptr<juce::AudioFormatReader> source(wavFormat.createReaderFor(wav.createInputStream().release(), true));
+    if (!source)
+        throw std::runtime_error("Cannot read the rendered WAV for AIFF export");
+    {
+        auto stream = aiff.createOutputStream();
+        if (!stream)
+            throw std::runtime_error("Cannot stage AIFF export");
+        std::unique_ptr<juce::AudioFormatWriter> writer(aiffFormat.createWriterFor(
+            stream.release(), source->sampleRate, source->numChannels, bits, {}, 0));
+        if (!writer)
+            throw std::runtime_error("Cannot create AIFF writer");
+        juce::AudioBuffer<float> block((int)source->numChannels, 8192);
+        for (juce::int64 at = 0; at < source->lengthInSamples; at += 8192)
+        {
+            if (cancelled())
+                throw QueryCancelled();
+            const int n = (int)std::min<juce::int64>(8192, source->lengthInSamples - at);
+            if (!source->read(&block, 0, n, at, true, true) || !writer->writeFromAudioSampleBuffer(block, 0, n))
+                throw std::runtime_error("AIFF export write failed");
+        }
+    }
+    // Integer PCM round-trips exactly through float, so every sample must match the WAV.
+    std::unique_ptr<juce::AudioFormatReader> copy(aiffFormat.createReaderFor(aiff.createInputStream().release(), true));
+    if (!copy || copy->lengthInSamples != source->lengthInSamples || copy->numChannels != source->numChannels)
+        throw std::runtime_error("AIFF export verification failed: length or channels differ");
+    juce::AudioBuffer<float> a((int)source->numChannels, 8192), b((int)source->numChannels, 8192);
+    for (juce::int64 at = 0; at < source->lengthInSamples; at += 8192)
+    {
+        const int n = (int)std::min<juce::int64>(8192, source->lengthInSamples - at);
+        source->read(&a, 0, n, at, true, true);
+        copy->read(&b, 0, n, at, true, true);
+        for (int c = 0; c < a.getNumChannels(); ++c)
+            if (std::memcmp(a.getReadPointer(c), b.getReadPointer(c), sizeof(float) * (size_t)n) != 0)
+                throw std::runtime_error("AIFF export verification failed: samples differ");
+    }
+    auto fd = ::open(aiff.getFullPathName().toRawUTF8(), O_RDONLY);
+    const bool synced = sp::fullSync(fd);
+    if (fd >= 0)
+        ::close(fd);
+    if (!synced)
+        throw std::runtime_error("Cannot synchronize AIFF export");
 }
 std::vector<DesignOutput> renderMixerStems(const DesignDocument &d, const juce::File &folder,
     const juce::StringArray &owners, const std::function<bool()> &cancelled,

@@ -1,4 +1,5 @@
 #include "MidiInput.h"
+#include "FileSync.h"
 #include "AudioStream.h"
 #include "PluginProcessing.h"
 #include <juce_cryptography/juce_cryptography.h>
@@ -435,7 +436,7 @@ void MidiInputService::checkpoint(bool complete)
     int directory = ::open(journal.getParentDirectory().getFullPathName().toRawUTF8(), O_RDONLY);
     if (directory >= 0)
     {
-        ::fsync(directory);
+        sp::fullSync(directory);
         ::close(directory);
     }
 

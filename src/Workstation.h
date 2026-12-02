@@ -9,14 +9,17 @@
 #include "PerformanceState.h"
 #include "TrackModel.h"
 #include "SfxPanel.h"
-class Workstation final : public juce::Component,public juce::DragAndDropContainer,private juce::Timer
+#include "CacheQuota.h"
+class Workstation final : public juce::Component,public juce::DragAndDropContainer,private juce::Timer,
+                          private juce::DarkModeSettingListener
 {
   public:
+    juce::File catalogFile;
     juce::PropertiesFile preferences;
     sp::LibraryView library;
     sp::DesignerView designer;
     Workstation(const juce::File &db,bool enableAI,const juce::File &modelDirectory,bool benchmark)
-        : preferences(db.getParentDirectory().getChildFile("interface.settings"),sp::ui::preferenceOptions()),
+        : catalogFile(db), preferences(db.getParentDirectory().getChildFile("interface.settings"),sp::ui::preferenceOptions()),
           library(db,juce::File::getSpecialLocation(juce::File::currentExecutableFile),enableAI,modelDirectory),
           designer(db,library.audioClient(),preferences,library.waveformProvider()),delivery(designer),
           transfers(db), transferCatalog(db), divider(*this)
@@ -42,7 +45,9 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
             }
         };
         setupShell();
-        applyAppearance(preferences.getBoolValue("lightAppearance"));
+        restoreAppearance();
+        trimWaveformCache();
+        juce::Desktop::getInstance().addDarkModeSettingListener(this);
         library.onShowDesigner=[this]{showDesigner(true);};library.onBeforeAudition=[this]{designer.session.stop();};
         library.onAddToDesigner=[this](const sp::Asset &a,int64_t first,int64_t last,bool external,int pair){designer.addSource(a,first,last,external,pair);showDesigner(true);};
         designer.onLibrary=[this]{showDesigner(false);};
@@ -57,6 +62,7 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
     }
     ~Workstation() override
     {
+        juce::Desktop::getInstance().removeDarkModeSettingListener(this);
         stopTimer();
         if (prepareToken) prepareToken->store(true);
         transformWindow.reset();
@@ -603,14 +609,68 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
             });
         juce::CallOutBox::launchAsynchronously(std::move(panel), getLocalArea(&anchor, anchor.getLocalBounds()), this);
     }
-    void applyAppearance(bool light)
+    // Appearance preferences: "theme" is a theme id or "system" (Match macOS); "accent" indexes
+    // sp::ui::accentChoices; "interfaceScale" is a percentage. Theme state is UI-only and never
+    // stored in designs, takes, packages or receipts.
+    juce::String themePreference() const
+    {
+        // Migrate the original Dark/Light switch on first run of this build.
+        if (!preferences.containsKey("theme"))
+            return preferences.getBoolValue("lightAppearance") ? "daylight" : "midnight";
+        return preferences.getValue("theme");
+    }
+    static int resolvedTheme(const juce::String &preference)
+    {
+        if (preference == "system")
+            return juce::Desktop::getInstance().isDarkModeActive() ? 0 : 1;
+        return sp::ui::themeIndexFor(preference);
+    }
+    void restoreAppearance()
+    {
+        applyTheme(resolvedTheme(themePreference()), preferences.getIntValue("accent", 0));
+        applyInterfaceScale(preferences.getIntValue("interfaceScale", 100));
+    }
+    void darkModeSettingChanged() override
+    {
+        if (themePreference() == "system")
+            applyTheme(resolvedTheme("system"), sp::ui::accentIndex);
+    }
+    void selectTheme(const juce::String &preference)
+    {
+        preferences.setValue("theme", preference);
+        applyTheme(resolvedTheme(preference), sp::ui::accentIndex);
+    }
+    void selectAccent(int choice)
+    {
+        preferences.setValue("accent", choice);
+        applyTheme(sp::ui::themeIndex, choice);
+    }
+    void applyInterfaceScale(int percent)
+    {
+        percent = percent == 115 || percent == 130 ? percent : 100;
+        preferences.setValue("interfaceScale", percent);
+        juce::Desktop::getInstance().setGlobalScaleFactor((float)percent / 100.f);
+    }
+    void applyAppearance(bool light) { selectTheme(light ? "daylight" : "midnight"); }
+    // Waveform cache limit in MB (0 = unlimited, the default). Trimming runs off the message thread.
+    void trimWaveformCache()
+    {
+        const auto limit = (int64_t)preferences.getIntValue("waveformCacheMB", 0) * 1024 * 1024;
+        if (limit <= 0)
+            return;
+        auto folder = catalogFile.getParentDirectory().getChildFile("waveforms");
+        juce::Thread::launch([folder, limit] { sp::trimDerivedCache(folder, limit); });
+    }
+    void applyTheme(int theme, int accentChoice)
     {
         using namespace sp::ui;
-        if (lightAppearance == light)
+        static bool applied = false;
+        if (applied && themeIndex == theme && accentIndex == accentChoice)
             return;
-        auto &before = lightAppearance ? lightPalette : darkPalette;
-        auto &after = light ? lightPalette : darkPalette;
-        setAppearance(light);
+        const auto before = effectiveColours(applied ? themeIndex : 0, applied ? accentIndex : 0);
+        const auto after = effectiveColours(theme, accentChoice);
+        applied = true;
+        setTheme(theme, accentChoice);
         sp::icons::preload();
         std::set<LookAndFeel *> looks;
         auto visit = [&](auto &self, juce::Component &component) -> void
@@ -619,7 +679,7 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
                 looks.insert(look);
             for (int id : {int(juce::Label::textColourId), int(juce::TextEditor::textColourId),
                            int(juce::Label::backgroundColourId), int(juce::TextEditor::backgroundColourId),
-                           int(juce::TextEditor::outlineColourId),
+                           int(juce::TextEditor::outlineColourId), int(juce::TextButton::buttonColourId),
                            int(juce::Slider::textBoxTextColourId), int(juce::Slider::trackColourId),
                            int(juce::ListBox::backgroundColourId), int(juce::ComboBox::textColourId)})
             {
@@ -646,7 +706,9 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         for (auto *look : looks)
             look->refreshPalette();
         sendLookAndFeelChange();
-        preferences.setValue("lightAppearance", light);
+        repaint();
+        // Keep the legacy key current so an older build reopens with the nearest appearance.
+        preferences.setValue("lightAppearance", lightAppearance);
     }
     void showCommands()
     {
@@ -662,35 +724,179 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
             { if (safe) { safe->chooseWorkspace(Workspace::library); safe->library.focusSearch(); } }});
         commands.push_back({"Save design", [safe] { if (safe) safe->designer.saveFromShell(); }});
         commands.push_back({"Settings", [safe] { if (safe) safe->showSettings(); }});
+        commands.push_back({juce::String::fromUTF8("Restore catalog backup…"), [safe] { if (safe) safe->chooseCatalogBackup(); }});
+        commands.push_back({juce::String::fromUTF8("Import CUE markers…"), [safe] { if (safe) safe->importCue(); }});
         auto panel = std::make_unique<sp::ui::WorkspaceCommands>(std::move(commands), getCurrentlyFocusedComponent());
         auto *focus = panel.get();
         juce::CallOutBox::launchAsynchronously(std::move(panel), shell.getLocalArea(&shell.search, shell.search.getLocalBounds()), this);
         focus->focusSearch();
     }
+    std::unique_ptr<juce::FileChooser> cueChooser;
+    void importCue()
+    {
+        cueChooser = std::make_unique<juce::FileChooser>("Import CUE markers into this design", juce::File(), "*.cue");
+        juce::Component::SafePointer<Workstation> safe(this);
+        cueChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [safe](const juce::FileChooser &c)
+            {
+                if (!safe || c.getResult() == juce::File())
+                    return;
+                try
+                {
+                    auto file = c.getResult();
+                    if (file.getSize() > 1024 * 1024)
+                        throw std::runtime_error("CUE sheet is too large");
+                    auto count = safe->designer.session.importCueMarkers(sp::parseCueSheet(file.loadFileAsString()));
+                    safe->chooseWorkspace(Workspace::edit);
+                    safe->designer.session.message = "Imported " + juce::String(count) + " CUE markers";
+                }
+                catch (const std::exception &e)
+                {
+                    juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
+                        "CUE import failed", juce::String::fromUTF8(e.what()) + ". No markers were added.");
+                }
+            });
+    }
+    void chooseCatalogBackup()
+    {
+        auto backups = sp::catalogBackups(catalogFile);
+        if (backups.isEmpty())
+        {
+            juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "No catalog backups",
+                "SoundPlus backs up the catalog automatically before each upgrade. None exist yet.");
+            return;
+        }
+        juce::PopupMenu menu;
+        for (int i = 0; i < backups.size(); ++i)
+            menu.addItem(i + 1, backups[i].getFileName() + "  ·  " +
+                                    backups[i].getLastModificationTime().toString(true, true, false));
+        juce::Component::SafePointer<Workstation> safe(this);
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&shell.search),
+            [safe, backups](int chosen)
+            {
+                if (!safe || chosen <= 0)
+                    return;
+                auto backup = backups[chosen - 1];
+                juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::WarningIcon, "Restore catalog backup?",
+                    "SoundPlus will quit. On the next launch it replaces the catalog with " + backup.getFileName() +
+                        ". The current catalog is kept beside it, and no audio files are changed.",
+                    "Restore and Quit", "Cancel", nullptr,
+                    juce::ModalCallbackFunction::create([safe, backup](int ok)
+                    {
+                        if (!safe || !ok)
+                            return;
+                        auto marker = safe->catalogFile.getSiblingFile("restore-pending.json");
+                        auto *o = new juce::DynamicObject();
+                        o->setProperty("backup", backup.getFileName());
+                        if (!marker.replaceWithText(juce::JSON::toString(juce::var(o))))
+                        {
+                            juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
+                                "Restore not scheduled", "SoundPlus could not record the restore request.");
+                            return;
+                        }
+                        juce::JUCEApplication::getInstance()->systemRequestedQuit();
+                    }));
+            });
+    }
     void showSettings()
     {
+        // A theme card previews its own palette (background, surface row, accent bar, text) so the
+        // choice is visible before it is applied; selection adds an outline and a shape mark.
+        struct ThemeCard final : juce::Button
+        {
+            int theme = -1; // -1 = Match macOS
+            explicit ThemeCard(int index, const juce::String &name) : Button(name), theme(index)
+            {
+                setTitle(name + " theme");
+                setTooltip(name);
+                setClickingTogglesState(false);
+                setWantsKeyboardFocus(true);
+            }
+            void paintButton(juce::Graphics &g, bool over, bool) override
+            {
+                using namespace sp::ui;
+                auto area = getLocalBounds().toFloat().reduced(2);
+                auto swatch = area.removeFromTop(area.getHeight() - 18);
+                auto draw = [&](juce::Rectangle<float> r, int index)
+                {
+                    const auto &t = themes[(size_t)index];
+                    g.setColour(juce::Colour(t.base[0]));
+                    g.fillRoundedRectangle(r, 5);
+                    auto row = r.reduced(5).removeFromTop(r.getHeight() * .42f);
+                    g.setColour(juce::Colour(t.base[1]));
+                    g.fillRoundedRectangle(row, 3);
+                    g.setColour(juce::Colour(t.base[4]));
+                    g.fillRect(row.reduced(4, row.getHeight() * .35f).removeFromLeft(row.getWidth() * .45f));
+                    g.setColour(juce::Colour(t.base[6]));
+                    g.fillRoundedRectangle(r.reduced(5).removeFromBottom(5).removeFromLeft(r.getWidth() * .55f), 2);
+                    g.setColour(juce::Colour(t.semantic.danger));
+                    g.fillEllipse(r.getRight() - 12, r.getBottom() - 11, 6, 6);
+                };
+                if (theme >= 0)
+                    draw(swatch, theme);
+                else
+                {
+                    draw(swatch.withWidth(swatch.getWidth() / 2), 0);
+                    draw(swatch.withTrimmedLeft(swatch.getWidth() / 2), 1);
+                }
+                g.setColour(getToggleState() ? accent : over ? button::hover.withAlpha(.6f) : line);
+                g.drawRoundedRectangle(swatch.expanded(1), 6, getToggleState() ? 2.f : 1.f);
+                if (hasKeyboardFocus(false))
+                {
+                    g.setColour(button::focus);
+                    g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f), 7, 1);
+                }
+                g.setColour(getToggleState() ? sp::ui::text : sp::ui::muted);
+                g.setFont(juce::FontOptions(11.f, getToggleState() ? juce::Font::bold : juce::Font::plain));
+                g.drawText((getToggleState() ? juce::String::fromUTF8("✓ ") : juce::String()) + getName(),
+                           area.toNearestInt(), juce::Justification::centred);
+            }
+        };
         struct Settings final : juce::Component
         {
             sp::ui::LookAndFeel look;
-            juce::Label appearance, devices, shortcuts, version;
-            sp::ui::TextActionButton dark{"Dark", true}, light{"Light", true};
+            juce::Label appearance, accentLabel, sizeLabel, devices, shortcuts, version;
+            juce::OwnedArray<ThemeCard> cards;
+            juce::ComboBox accentChoice, interfaceSize, cacheLimit;
+            juce::Label cacheLabel;
             juce::ComboBox device;
             sp::ui::TextActionButton monitor{"Output mapping"};
             Settings()
             {
                 setLookAndFeel(&look);
                 setTitle("SoundPlus settings");
-                for (auto *c : std::initializer_list<juce::Component *>{&appearance, &dark, &light, &devices,
+                for (size_t i = 0; i < sp::ui::themes.size(); ++i)
+                    addAndMakeVisible(cards.add(new ThemeCard((int)i, sp::ui::themes[i].name)));
+                addAndMakeVisible(cards.add(new ThemeCard(-1, "Match macOS")));
+                for (auto *c : std::initializer_list<juce::Component *>{&appearance, &accentLabel, &accentChoice,
+                                                                       &sizeLabel, &interfaceSize, &cacheLabel,
+                                                                       &cacheLimit, &devices,
                                                                        &device, &monitor, &shortcuts, &version})
                     addAndMakeVisible(c);
                 appearance.setText("Appearance", juce::dontSendNotification);
+                accentLabel.setText("Accent", juce::dontSendNotification);
+                sizeLabel.setText("Interface size", juce::dontSendNotification);
+                for (size_t i = 0; i < sp::ui::accentChoices.size(); ++i)
+                    accentChoice.addItem(sp::ui::accentChoices[i].name, (int)i + 1);
+                accentChoice.setTitle("Accent colour");
+                for (int percent : {100, 115, 130})
+                    interfaceSize.addItem(juce::String(percent) + "%", percent);
+                interfaceSize.setTitle("Interface size");
+                cacheLabel.setText("Waveform cache", juce::dontSendNotification);
+                cacheLimit.addItem("Unlimited", 1);
+                for (int mb : {256, 1024, 4096})
+                    cacheLimit.addItem(mb < 1024 ? juce::String(mb) + " MB" : juce::String(mb / 1024) + " GB",
+                                       mb + 1);
+                cacheLimit.setTitle("Waveform cache limit");
+                cacheLimit.setTooltip("Oldest waveform previews are removed first. They are rebuilt on demand; "
+                                      "recordings are never touched.");
                 devices.setText("Audio output", juce::dontSendNotification);
                 shortcuts.setText(juce::String::fromUTF8("⌘K Commands    ⌘S Save    Space Play / Stop"),
                                   juce::dontSendNotification);
                 version.setText(juce::String::fromUTF8("SoundPlus · ") + juce::JUCEApplication::getInstance()->getApplicationVersion(),
                                 juce::dontSendNotification);
                 device.setTitle("Audio output");
-                setSize(346, 206);
+                setSize(420, 364);
             }
             ~Settings() override { setLookAndFeel(nullptr); }
             void paint(juce::Graphics &g) override { g.fillAll(sp::ui::surface); }
@@ -698,9 +904,23 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
             {
                 auto area = getLocalBounds().reduced(12);
                 appearance.setBounds(area.removeFromTop(22));
-                auto appearanceChoices = area.removeFromTop(30);
-                dark.setBounds(appearanceChoices.removeFromLeft(82));
-                light.setBounds(appearanceChoices.removeFromLeft(82));
+                auto row = area.removeFromTop(74);
+                const int cardWidth = row.getWidth() / cards.size();
+                for (auto *card : cards)
+                    card->setBounds(row.removeFromLeft(cardWidth).reduced(3, 0));
+                area.removeFromTop(8);
+                auto accentRow = area.removeFromTop(30);
+                accentLabel.setBounds(accentRow.removeFromLeft(110));
+                accentChoice.setBounds(accentRow.removeFromLeft(170));
+                area.removeFromTop(4);
+                auto sizeRow = area.removeFromTop(30);
+                sizeLabel.setBounds(sizeRow.removeFromLeft(110));
+                interfaceSize.setBounds(sizeRow.removeFromLeft(100));
+                area.removeFromTop(4);
+                auto cacheRow = area.removeFromTop(30);
+                cacheLabel.setBounds(cacheRow.removeFromLeft(110));
+                cacheLimit.setBounds(cacheRow.removeFromLeft(120));
+                area.removeFromTop(6);
                 devices.setBounds(area.removeFromTop(25));
                 auto output = area.removeFromTop(32);
                 monitor.setBounds(output.removeFromRight(112));
@@ -711,17 +931,41 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         };
         auto panel = std::make_unique<Settings>();
         auto *options = panel.get();
-        auto selectAppearance = [this, options](bool light)
+        auto refresh = [this, options]
         {
-            applyAppearance(light);
-            options->dark.setToggleState(!light, juce::dontSendNotification);
-            options->light.setToggleState(light, juce::dontSendNotification);
+            const auto preference = themePreference();
+            for (auto *card : options->cards)
+                card->setToggleState(card->theme < 0 ? preference == "system"
+                                                     : preference != "system" && card->theme == sp::ui::themeIndex,
+                                     juce::dontSendNotification);
+            options->accentChoice.setSelectedId(sp::ui::accentIndex + 1, juce::dontSendNotification);
+            options->interfaceSize.setSelectedId(preferences.getIntValue("interfaceScale", 100),
+                                                 juce::dontSendNotification);
             options->look.refreshPalette();
             options->sendLookAndFeelChange();
+            options->repaint();
         };
-        selectAppearance(sp::ui::lightAppearance);
-        options->dark.onClick = [selectAppearance] { selectAppearance(false); };
-        options->light.onClick = [selectAppearance] { selectAppearance(true); };
+        refresh();
+        for (auto *card : options->cards)
+            card->onClick = [this, card, refresh]
+            {
+                selectTheme(card->theme < 0 ? juce::String("system")
+                                            : juce::String(sp::ui::themes[(size_t)card->theme].id));
+                refresh();
+            };
+        options->accentChoice.onChange = [this, options, refresh]
+        {
+            selectAccent(options->accentChoice.getSelectedId() - 1);
+            refresh();
+        };
+        options->interfaceSize.onChange = [this, options]
+        { applyInterfaceScale(options->interfaceSize.getSelectedId()); };
+        options->cacheLimit.setSelectedId(preferences.getIntValue("waveformCacheMB", 0) + 1, juce::dontSendNotification);
+        options->cacheLimit.onChange = [this, options]
+        {
+            preferences.setValue("waveformCacheMB", options->cacheLimit.getSelectedId() - 1);
+            trimWaveformCache();
+        };
         auto state = library.audioClient().status();
         if (auto *outputs = state["outputs"].getArray())
             for (const auto &value : *outputs)

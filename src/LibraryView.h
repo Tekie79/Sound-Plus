@@ -244,18 +244,22 @@ class LibraryView final : public juce::Component,
                         ? ", saved original samples [" + juce::String(a.bookmarkFirst) + ", " +
                               juce::String(a.bookmarkLast) + "), reference " + a.libraryReference
                         : juce::String()) +
-                   ", " + juce::String(a.duration, 2) + " seconds, " + juce::String(a.channels) +
-                   " channels, " +
-                   (a.layoutOverride.id.isNotEmpty()
-                        ? layoutName(a.layoutOverride) + " explicit override; detected " +
-                              layoutName(a.detectedChannels)
-                    : a.detectedChannels.id.isEmpty() ? juce::String("Unknown layout")
-                                                      : layoutName(a.detectedChannels)) +
-                   ", " + juce::String(a.sampleRate, 0) + " Hz, " +
+                   // An undecodable file has no channels, so it must not announce a layout or rate.
+                   (a.channels <= 0
+                        ? juce::String(", audio properties unknown, ")
+                        : ", " + juce::String(a.duration, 2) + " seconds, " + juce::String(a.channels) +
+                              " channels, " +
+                              (a.layoutOverride.id.isNotEmpty()
+                                   ? layoutName(a.layoutOverride) + " explicit override; detected " +
+                                         layoutName(a.detectedChannels)
+                               : a.detectedChannels.id.isEmpty() ? juce::String("Unknown layout")
+                                                                 : layoutName(a.detectedChannels)) +
+                              ", " + juce::String(a.sampleRate, 0) + " Hz, ") +
                    (a.needsReview  ? juce::String("Needs Review")
                     : a.unresolved ? juce::String("Unresolved")
                     : a.online     ? a.state
                                    : juce::String("Offline")) +
+                   (a.state == "failed" && a.error.isNotEmpty() ? ", " + a.error : juce::String()) +
                    ", " + a.matchReason +
                    (!a.matches.empty() && a.sampleRate > 0
                         ? ", match " + juce::String(a.matches.front().startSample / a.sampleRate, 3) +
@@ -267,6 +271,11 @@ class LibraryView final : public juce::Component,
     } table{*this};
     juce::ListBox sources{"Library folders", &sourceModel};
     juce::TextEditor search;
+    // Triage entry point: filters to failed and offline recordings (search token status:attention).
+    ui::TextActionButton needsAttention{"Needs attention"};
+    juce::String scanSummary;
+    double scanSummaryUntil = 0;
+    bool wasScanning = false;
     IconButton add{"Add Folder", ActionIcon::folder}, rescan{"Rescan", ActionIcon::scanFolder},
         play{"Play", ActionIcon::play}, restart{"Reconnect Audio", ActionIcon::reconnect};
     IconButton pauseIndex{"Pause Indexing", ActionIcon::pause},

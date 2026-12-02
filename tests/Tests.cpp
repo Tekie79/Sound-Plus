@@ -112,6 +112,7 @@ void runRegistryWriter(const juce::File &, const juce::File &, const juce::File 
 void runPluginTakeTests(const juce::File &, const juce::File &, const juce::File &);
 void runOrderedCorrectionTests(const juce::File &, const juce::File &);
 void runMixerGraphTests(const juce::File &);
+void runPostAuditTests(const juce::File &);
 void runAudioTransformTest(const juce::File &);
 void runRefinementTests(const juce::File &);
 void runMixerStemTests(const juce::File &);
@@ -155,6 +156,11 @@ int main(int argc, char **argv)
         if (argc >= 3 && juce::String(argv[1]) == "--mixer-stems")
         {
             runMixerStemTests(juce::File(argv[2]));
+            return 0;
+        }
+        if (argc >= 3 && juce::String(argv[1]) == "--post-audit")
+        {
+            runPostAuditTests(juce::File(argv[2]));
             return 0;
         }
         if (argc >= 3 && juce::String(argv[1]) == "--mixer-graph")
@@ -659,6 +665,16 @@ int main(int argc, char **argv)
                 if (a.relative == "truncated tail.wav")
                     require(a.state == "failed" && a.error.startsWith("Incomplete audio"),
                             "Truncated WAV reports an actionable incomplete-audio error");
+            const auto triage = service.search("status:attention");
+            until(
+                [&]
+                {
+                    auto s = service.snapshot();
+                    return s.request == triage && s.results.size() == 2 &&
+                           std::all_of(s.results.begin(), s.results.end(),
+                                       [](auto &a) { return a.state == "failed"; });
+                },
+                "Needs-attention filter lists exactly the failed recordings");
             auto request = service.search("soft mechanical");
             until(
                 [&]

@@ -331,6 +331,22 @@ void SourcePoolView::options()
     menu.addItem(2, "Use in source variations", true, e->enabled);
     menu.addItem(3, "Move up");
     menu.addItem(4, "Move down");
+    juce::PopupMenu weights, repeats;
+    for (int w = 1; w <= 10; ++w)
+        weights.addItem(100 + w, w == 1 ? juce::String("1 (equal)") : juce::String(w), true, e->weight == w);
+    const int window = session.document.activeMix().layers.empty() ? 0 : [&]
+    {
+        for (auto &l : session.document.activeMix().layers)
+            if (l.id == target && l.pool)
+                return l.pool->noRepeat;
+        return 0;
+    }();
+    for (int n = 0; n <= 3; ++n)
+        repeats.addItem(200 + n, n == 0 ? juce::String("Off") : n == 1 ? juce::String("Previous choice")
+                                                                       : "Previous " + juce::String(n) + " choices",
+                        true, window == n);
+    menu.addSubMenu("Selection weight", weights);
+    menu.addSubMenu("Avoid repeating (whole pool)", repeats);
     menu.addSeparator();
     menu.addItem(5, juce::String::fromUTF8("Relocate identical content…"));
     juce::Component::SafePointer<SourcePoolView> safe(this);
@@ -348,6 +364,10 @@ void SourcePoolView::options()
                                safe->session.reorderPoolEntry(target, id, n == 3 ? -1 : 1);
                            if (n == 5 && safe->onRelocate)
                                safe->onRelocate(id);
+                           if (n > 100 && n <= 110)
+                               safe->session.setPoolEntryWeight(target, id, n - 100);
+                           if (n >= 200 && n <= 203)
+                               safe->session.setPoolNoRepeat(target, n - 200);
                        });
 }
 std::optional<Asset> SourcePoolView::foregroundSource() const

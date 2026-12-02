@@ -11,6 +11,8 @@ void synchronize(const juce::File &file)
     auto fd = ::open(file.getFullPathName().toRawUTF8(), O_RDONLY);
     if (fd < 0)
         throw std::runtime_error("Cannot open recovery state for synchronization");
+    // Frequent background checkpoint: plain fsync keeps autosave off the command path's critical
+    // timing (F_FULLFSYNC here delayed queued Save/Render commands). Explicit saves use fullSync.
     auto result = ::fsync(fd);
     ::close(fd);
     if (result != 0)

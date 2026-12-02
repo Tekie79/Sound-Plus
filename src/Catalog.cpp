@@ -6,6 +6,7 @@
 #include "RegionRanking.h"
 #include "MacSources.h"
 #include "Performance.h"
+#include "FileSync.h"
 #include <sys/stat.h>
 #include <stdexcept>
 #include <filesystem>
@@ -149,6 +150,161 @@ int64_t availablePcmFrames(const juce::File &f, int64_t declared)
         return declared;
     return std::min<int64_t>(declared, mapped->getMappedSection().getEnd());
 }
+int64_t firstNonFiniteFrame(juce::AudioFormatReader &reader, int64_t maximumBytes)
+{
+    // Integer PCM cannot encode NaN/Inf. Float files are scanned once at import (a background
+    // catalog worker, never the audio callback); very large files are left to the playback guard.
+    if (!reader.usesFloatingPointData || reader.numChannels == 0 || reader.lengthInSamples <= 0 ||
+        reader.lengthInSamples * (int64_t)reader.numChannels * 4 > maximumBytes)
+        return -1;
+    constexpr int block = 32768;
+    juce::AudioBuffer<float> buffer((int)reader.numChannels, block);
+    for (int64_t start = 0; start < reader.lengthInSamples; start += block)
+    {
+        auto count = (int)std::min<int64_t>(block, reader.lengthInSamples - start);
+        if (!reader.read(&buffer, 0, count, start, true, true))
+            return -1;
+        for (int c = 0; c < buffer.getNumChannels(); ++c)
+        {
+            const auto *x = buffer.getReadPointer(c);
+            for (int n = 0; n < count; ++n)
+                if (!std::isfinite(x[n]))
+                    return start + n;
+        }
+    }
+    return -1;
+}
+juce::String feedbackQuery(const juce::String &q)
+{
+    return juce::StringArray::fromTokens(q.toLowerCase(), " \t", "").joinIntoString(" ").trim();
+}
+std::map<juce::String, int> Catalog::searchFeedback(const juce::String &query)
+{
+    // Ranking must never fail because of feedback: a read-only connection can open before the
+    // writer has created the table (older catalogs), so a missing table means "no feedback".
+    std::map<juce::String, int> result;
+    try
+    {
+        Statement s(db, "SELECT asset,value FROM search_feedback WHERE query=?");
+        s.bind(1, feedbackQuery(query));
+        while (s.step())
+            result[s.str(0)] = (int)s.integer(1);
+    }
+    catch (const QueryCancelled &)
+    {
+        throw;
+    }
+    catch (const std::exception &)
+    {
+        result.clear();
+    }
+    return result;
+}
+void Catalog::setSearchFeedback(const juce::String &query, const juce::String &asset, int value)
+{
+    auto key = feedbackQuery(query);
+    if (key.isEmpty() && value != 0)
+        throw std::runtime_error("Search for something before rating a result");
+    if (value == 0)
+    {
+        Statement s(db, asset.isEmpty() ? "DELETE FROM search_feedback WHERE ?1=?1"
+                                        : "DELETE FROM search_feedback WHERE query=?1 AND asset=?2");
+        s.bind(1, key);
+        if (asset.isNotEmpty())
+            s.bind(2, asset);
+        s.step();
+        return;
+    }
+    Statement s(db, "INSERT INTO search_feedback(query,asset,value,updated) VALUES(?,?,?,?) "
+                    "ON CONFLICT(query,asset) DO UPDATE SET value=excluded.value,updated=excluded.updated");
+    s.bind(1, key);
+    s.bind(2, asset);
+    s.bind(3, (int64_t)(value > 0 ? 1 : -1));
+    s.bind(4, (int64_t)juce::Time::currentTimeMillis());
+    s.step();
+}
+juce::File catalogBackupFile(const juce::File &catalog, int64_t schemaVersion)
+{
+    return catalog.getSiblingFile(catalog.getFileName() + ".v" + juce::String(schemaVersion) + ".bak");
+}
+juce::Array<juce::File> catalogBackups(const juce::File &catalog)
+{
+    auto found = catalog.getParentDirectory().findChildFiles(juce::File::findFiles, false,
+                                                              catalog.getFileName() + ".v*.bak");
+    std::sort(found.begin(), found.end(), [](const juce::File &a, const juce::File &b)
+              { return a.getLastModificationTime() > b.getLastModificationTime(); });
+    return found;
+}
+void Catalog::backupBeforeMigration(const juce::File &catalog, int64_t schemaVersion)
+{
+    // PRJ-04: an upgrade never starts without a complete, consistent copy of the old schema.
+    // sqlite3_backup reads through this connection, so WAL pages are included.
+    auto target = catalogBackupFile(catalog, schemaVersion);
+    auto staging = target.getSiblingFile(target.getFileName() + ".partial");
+    staging.deleteFile();
+    sqlite3 *copy = nullptr;
+    bool ok = sqlite3_open_v2(staging.getFullPathName().toRawUTF8(), &copy,
+                              SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr) == SQLITE_OK;
+    if (ok)
+    {
+        auto *backup = sqlite3_backup_init(copy, "main", db, "main");
+        ok = backup && sqlite3_backup_step(backup, -1) == SQLITE_DONE;
+        ok = backup && sqlite3_backup_finish(backup) == SQLITE_OK && ok;
+        // The copy inherits WAL mode; make it a self-contained file that opens read-only anywhere.
+        ok = ok && sqlite3_exec(copy, "PRAGMA journal_mode=DELETE", nullptr, nullptr, nullptr) == SQLITE_OK;
+    }
+    sqlite3_close(copy);
+    if (ok)
+    {
+        auto fd = ::open(staging.getFullPathName().toRawUTF8(), O_RDONLY);
+        ok = fd >= 0 && fullSync(fd);
+        if (fd >= 0)
+            ::close(fd);
+    }
+    if (!ok || !staging.moveFileTo(target))
+    {
+        staging.deleteFile();
+        throw std::runtime_error("Cannot back up the catalog before upgrading it; the catalog was not changed. "
+                                 "Free disk space and reopen SoundPlus.");
+    }
+    auto backups = catalogBackups(catalog);
+    for (int i = 3; i < backups.size(); ++i)
+        backups[i].deleteFile();
+}
+bool restoreCatalogBackup(const juce::File &catalog, const juce::File &backup, juce::String &error)
+{
+    // Caller guarantees no Catalog connection is open. The current catalog is kept beside the
+    // restored one, never deleted, so a mistaken restore is itself reversible.
+    if (!backup.existsAsFile())
+    {
+        error = "Backup not found";
+        return false;
+    }
+    auto stamp = juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S");
+    auto kept = catalog.getSiblingFile(catalog.getFileName() + ".before-restore-" + stamp);
+    for (auto suffix : {"-wal", "-shm"})
+    {
+        auto side = catalog.getSiblingFile(catalog.getFileName() + suffix);
+        if (side.exists() && !side.moveFileTo(kept.getSiblingFile(kept.getFileName() + suffix)))
+        {
+            error = "Cannot set aside the current catalog journal";
+            return false;
+        }
+    }
+    if (catalog.existsAsFile() && !catalog.moveFileTo(kept))
+    {
+        error = "Cannot set aside the current catalog";
+        return false;
+    }
+    if (!backup.copyFileTo(catalog))
+    {
+        kept.moveFileTo(catalog);
+        error = "Cannot copy the backup into place";
+        return false;
+    }
+    error.clear();
+    return true;
+}
 Catalog::Catalog(const juce::File &file, bool readOnly, std::function<void()> beforeMigrationCommit)
     : columns(currentColumns)
 {
@@ -173,7 +329,7 @@ Catalog::Catalog(const juce::File &file, bool readOnly, std::function<void()> be
             schemaVersion = version.integer(0);
         }
         metadataSchema = schemaVersion >= 8;
-        if (schemaVersion > 9)
+        if (schemaVersion > currentSchemaVersion)
             throw std::runtime_error("Catalog was created by a newer SoundPlus version");
         if (readOnly)
         {
@@ -192,7 +348,11 @@ Catalog::Catalog(const juce::File &file, bool readOnly, std::function<void()> be
                 columns = columns.replace("a.layout_override", "''");
             return;
         }
-        exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;");
+        if (schemaVersion > 0 && schemaVersion < currentSchemaVersion)
+            backupBeforeMigration(file, schemaVersion);
+        // F_FULLFSYNC flushes the drive cache too; plain fsync can lose committed pages on power loss.
+        exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA fullfsync=ON; "
+             "PRAGMA checkpoint_fullfsync=ON;");
         exec(R"SQL(BEGIN IMMEDIATE;
           CREATE TABLE IF NOT EXISTS roots(id TEXT PRIMARY KEY,path TEXT UNIQUE NOT NULL,volume TEXT NOT NULL,
             volume_relative TEXT NOT NULL,online INTEGER NOT NULL DEFAULT 1,scanning INTEGER NOT NULL DEFAULT 0,error TEXT NOT NULL DEFAULT '');
@@ -365,6 +525,9 @@ Catalog::Catalog(const juce::File &file, bool readOnly, std::function<void()> be
                  CREATE TABLE IF NOT EXISTS acoustic_rejections(asset TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,revision INTEGER NOT NULL,policy TEXT NOT NULL,category TEXT NOT NULL,PRIMARY KEY(asset,revision,policy,category));
                  PRAGMA user_version=9;COMMIT;)SQL");
         }
+        // Local relevance feedback (never sent anywhere). Additive table, so no schema version change.
+        exec("CREATE TABLE IF NOT EXISTS search_feedback(query TEXT NOT NULL,asset TEXT NOT NULL,value INTEGER NOT "
+             "NULL,updated INTEGER NOT NULL,PRIMARY KEY(query,asset))");
     }
     catch (...)
     {

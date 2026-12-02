@@ -3,6 +3,13 @@
 namespace sp
 {
 inline constexpr auto poolChoicePolicy = "pool-fnv1a64-smix-v1";
+// Used only when a pool sets weights or no-repeat, so existing pools and frozen takes replay unchanged.
+inline constexpr auto weightedPoolChoicePolicy = "pool-weighted-norepeat-v2";
+bool usesWeightedChoice(const SourcePool &);
+inline bool knownPoolPolicy(const juce::String &p)
+{
+    return p == "explicit-v1" || p == poolChoicePolicy || p == weightedPoolChoicePolicy;
+}
 SourcePoolEntry poolEntry(const DesignLayer &, const ChannelLayout &bus);
 SourcePoolEntry inspectPoolEntry(const Asset &, int64_t first, int64_t last, bool external);
 void verifyPoolEntry(SourcePoolEntry &, bool relocation = false, const std::function<bool()> &cancelled = {});

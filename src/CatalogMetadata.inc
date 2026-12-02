@@ -217,6 +217,16 @@ String Catalog::metadataWhere(const String &q, const String &root)
                    String(k == "review" ? "z.review=1"
                                         : "json_extract(z.provider,'$.sourceRevision')=a.revision") +
                    ")";
+        else if (k == "status")
+        {
+            // Triage view: "attention" collects everything a user must act on.
+            auto v = value.toLowerCase();
+            sql += v == "attention" ? " AND (a.state='failed' OR a.online=0)"
+                   : v == "failed"  ? " AND a.state='failed'"
+                   : v == "offline" ? " AND a.online=0"
+                   : v == "ready"   ? " AND a.state='ready' AND a.online=1"
+                                    : " AND 0";
+        }
         else if (k == "favorite")
             sql += " AND " + String(value == "0" || value.equalsIgnoreCase("false") ? "NOT " : "") +
                    "EXISTS(SELECT 1 FROM library_refs lr2 WHERE lr2.asset=a.id AND lr2.favorite=1)";
@@ -547,4 +557,216 @@ juce::StringArray Catalog::dismissedAcoustic(const Asset &a, const String &polic
     while (q.step())
         result.add(q.str(0));
     return result;
+}
+// LIB-08: back up and restore the user's organization (collections, references, favorites and
+// catalog-field overrides) as a versioned JSON document. Restoring matches recordings only by exact
+// catalog identity (asset id, revision and size); anything else is reported, never relinked.
+var Catalog::exportOrganization()
+{
+    auto doc = var(new juce::DynamicObject);
+    auto *o = doc.getDynamicObject();
+    o->setProperty("format", "soundplus-organization");
+    o->setProperty("version", 1);
+    o->setProperty("created", juce::Time::getCurrentTime().toISO8601(true));
+    juce::Array<var> collectionRows, referenceRows, memberRows, overrideRows;
+    {
+        Statement s(db, "SELECT id,parent,name,position FROM collections ORDER BY parent,position,id");
+        while (s.step())
+        {
+            auto r = var(new juce::DynamicObject);
+            r.getDynamicObject()->setProperty("id", s.str(0));
+            r.getDynamicObject()->setProperty("parent", s.str(1));
+            r.getDynamicObject()->setProperty("name", s.str(2));
+            r.getDynamicObject()->setProperty("position", (juce::int64)s.integer(3));
+            collectionRows.add(r);
+        }
+    }
+    {
+        Statement s(db, "SELECT r.id,r.asset,r.root,r.name,r.first,r.last,r.revision,r.samples,r.rate,r.snapshot,"
+                        "r.catalog,r.favorite,r.recent,COALESCE(a.size,-1),COALESCE(a.relative,'') "
+                        "FROM library_refs r LEFT JOIN assets a ON a.id=r.asset ORDER BY r.id");
+        while (s.step())
+        {
+            auto r = var(new juce::DynamicObject);
+            auto *p = r.getDynamicObject();
+            const char *keys[]{"id", "asset", "root", "name"};
+            for (int i = 0; i < 4; ++i)
+                p->setProperty(keys[i], s.str(i));
+            p->setProperty("first", (juce::int64)s.integer(4));
+            p->setProperty("last", (juce::int64)s.integer(5));
+            p->setProperty("revision", (juce::int64)s.integer(6));
+            p->setProperty("samples", (juce::int64)s.integer(7));
+            p->setProperty("rate", s.real(8));
+            p->setProperty("snapshot", s.str(9));
+            p->setProperty("catalog", s.str(10));
+            p->setProperty("favorite", s.integer(11) != 0);
+            p->setProperty("recent", (juce::int64)s.integer(12));
+            p->setProperty("size", (juce::int64)s.integer(13));
+            p->setProperty("relative", s.str(14));
+            referenceRows.add(r);
+        }
+    }
+    {
+        Statement s(db, "SELECT collection,reference FROM collection_members ORDER BY collection,reference");
+        while (s.step())
+        {
+            auto r = var(new juce::DynamicObject);
+            r.getDynamicObject()->setProperty("collection", s.str(0));
+            r.getDynamicObject()->setProperty("reference", s.str(1));
+            memberRows.add(r);
+        }
+    }
+    if (metadataSchema)
+    {
+        Statement s(db, "SELECT m.id,a.revision,a.size,a.relative,m.overrides FROM metadata_assets m JOIN assets a "
+                        "ON a.id=m.id WHERE m.overrides<>'{}' ORDER BY m.id");
+        while (s.step())
+        {
+            auto r = var(new juce::DynamicObject);
+            auto *p = r.getDynamicObject();
+            p->setProperty("asset", s.str(0));
+            p->setProperty("revision", (juce::int64)s.integer(1));
+            p->setProperty("size", (juce::int64)s.integer(2));
+            p->setProperty("relative", s.str(3));
+            p->setProperty("overrides", juce::JSON::parse(s.str(4)));
+            overrideRows.add(r);
+        }
+    }
+    o->setProperty("collections", collectionRows);
+    o->setProperty("references", referenceRows);
+    o->setProperty("members", memberRows);
+    o->setProperty("overrides", overrideRows);
+    return doc;
+}
+String Catalog::importOrganization(const var &doc)
+{
+    metaRequire(doc["format"].toString() == "soundplus-organization" && (int)doc["version"] == 1 &&
+                    doc["collections"].isArray() && doc["references"].isArray() && doc["members"].isArray() &&
+                    doc["overrides"].isArray(),
+                "Unsupported organization backup");
+    auto identical = [&](const String &id, int64_t revision, int64_t size)
+    {
+        auto a = asset(id);
+        return !a.id.isEmpty() && a.revision == revision && a.size == size;
+    };
+    int collectionsAdded = 0, referencesAdded = 0, membersAdded = 0, overridesApplied = 0, unresolved = 0,
+        conflicts = 0;
+    begin();
+    try
+    {
+        for (auto &c : *doc["collections"].getArray())
+        {
+            auto name = c["name"].toString().trim();
+            metaRequire(c["id"].toString().isNotEmpty() && name.isNotEmpty() && name.length() <= 200,
+                        "Invalid collection in backup");
+            Statement s(db, "INSERT OR IGNORE INTO collections(id,parent,name,folded,position) VALUES(?,?,?,?,?)");
+            s.bind(1, c["id"].toString());
+            s.bind(2, c["parent"].toString());
+            s.bind(3, name);
+            s.bind(4, name.toLowerCase());
+            s.bind(5, (int64_t)c["position"]);
+            s.step();
+            if (sqlite3_changes(db) > 0)
+                ++collectionsAdded;
+            else if (Statement existing(db, "SELECT 1 FROM collections WHERE id=?"); true)
+            {
+                existing.bind(1, c["id"].toString());
+                if (!existing.step())
+                    ++conflicts; // Same name under the same parent already exists with another id.
+            }
+        }
+        std::set<String> available;
+        for (auto &r : *doc["references"].getArray())
+        {
+            if (!identical(r["asset"].toString(), (int64_t)r["revision"], (int64_t)r["size"]))
+            {
+                ++unresolved;
+                continue;
+            }
+            Statement s(db, "INSERT OR IGNORE INTO library_refs(id,asset,root,name,first,last,revision,samples,rate,"
+                            "snapshot,catalog,favorite,recent) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)");
+            s.bind(1, r["id"].toString());
+            s.bind(2, r["asset"].toString());
+            s.bind(3, r["root"].toString());
+            s.bind(4, r["name"].toString());
+            s.bind(5, (int64_t)r["first"]);
+            s.bind(6, (int64_t)r["last"]);
+            s.bind(7, (int64_t)r["revision"]);
+            s.bind(8, (int64_t)r["samples"]);
+            sqlite3_bind_double(s.s, 9, (double)r["rate"]);
+            s.bind(10, r["snapshot"].toString());
+            s.bind(11, r["catalog"].toString());
+            s.bind(12, (int64_t)((bool)r["favorite"] ? 1 : 0));
+            s.bind(13, (int64_t)r["recent"]);
+            s.step();
+            if (sqlite3_changes(db) > 0)
+                ++referencesAdded;
+            else if ((bool)r["favorite"])
+            {
+                Statement f(db, "UPDATE library_refs SET favorite=1 WHERE id=?");
+                f.bind(1, r["id"].toString());
+                f.step();
+            }
+            available.insert(r["id"].toString());
+        }
+        for (auto &m : *doc["members"].getArray())
+        {
+            if (!available.count(m["reference"].toString()))
+                continue;
+            Statement s(db, "INSERT OR IGNORE INTO collection_members(collection,reference) "
+                            "SELECT ?,? WHERE EXISTS(SELECT 1 FROM collections WHERE id=?)");
+            s.bind(1, m["collection"].toString());
+            s.bind(2, m["reference"].toString());
+            s.bind(3, m["collection"].toString());
+            s.step();
+            membersAdded += sqlite3_changes(db) > 0;
+        }
+        juce::Array<var> rows;
+        if (metadataSchema)
+            for (auto &r : *doc["overrides"].getArray())
+            {
+                if (!identical(r["asset"].toString(), (int64_t)r["revision"], (int64_t)r["size"]) ||
+                    !r["overrides"].isObject())
+                {
+                    ++unresolved;
+                    continue;
+                }
+                auto a = asset(r["asset"].toString());
+                ensureMeta(db, a.id);
+                auto before = describeMetadata(a.id)["overrides"], after = before.clone();
+                if (!after.isObject())
+                    after = var(new juce::DynamicObject);
+                for (auto &p : r["overrides"].getDynamicObject()->getProperties())
+                {
+                    auto key = p.name.toString();
+                    metaRequire(editableMetadataKeys().contains(key) && p.value.isString() &&
+                                    p.value.toString().length() <= 4096,
+                                "Unknown or invalid catalog field in backup");
+                    setMeta(after, key, p.value);
+                }
+                if (metaJson(before) != metaJson(after))
+                {
+                    rows.add(changeRow(a, before, after));
+                    storeOverrides(db, a.id, after);
+                    indexMetadata(a);
+                    ++overridesApplied;
+                }
+            }
+        saveChanges(db, rows);
+        commit();
+    }
+    catch (...)
+    {
+        rollback();
+        throw;
+    }
+    String report = "Restored " + String(collectionsAdded) + " collections, " + String(referencesAdded) +
+                    " references, " + String(membersAdded) + " memberships and " + String(overridesApplied) +
+                    " tag edits";
+    if (unresolved > 0)
+        report += juce::String::fromUTF8(" · ") + String(unresolved) +
+                  " items skipped: their recordings are missing or changed (not relinked)";
+    if (conflicts > 0)
+        report += juce::String::fromUTF8(" · ") + String(conflicts) + " collections already exist under another name";
+    return report;
 }
