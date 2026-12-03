@@ -177,6 +177,9 @@ if(BUILD_TESTING)
   if(Python3_FOUND)
     add_test(NAME resolve_transfer_script COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_resolve_transfer.py")
     add_test(NAME release_packaging_script COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_release_macos.py")
+    # The real built bundle against the strict release inventory (unit fixtures derive from the same list).
+    add_test(NAME release_bundle_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/release_macos.py"
+      inspect --app "$<TARGET_BUNDLE_DIR:SoundPlus>" --build-number "${SOUNDPLUS_BUILD_NUMBER}")
   else()
     message(WARNING "Python 3.11+ not found: Resolve bridge and release packaging tests are not registered")
   endif()

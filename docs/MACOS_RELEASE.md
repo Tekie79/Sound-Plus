@@ -22,6 +22,23 @@ python3 scripts/release_macos.py dry-run \
 
 Use a new output directory for each run. The same dry run supports DMG and PKG. Use `--fresh` in place of `--app` to build from the exact clean Git commit using pinned inputs, without test targets. Ad hoc signing seals only the private staging copy. It proves the inside-out layout and container round trip. The manifest records the actual Gatekeeper exit status. Retain the ad hoc archive in local QA storage.
 
+## Self-signed release (no Developer ID)
+
+Use this route when no Apple Developer ID is available. Every executable and the outer app are signed with the **SoundPlus Self-Signed Code Signing** certificate. The signature uses the Hardened Runtime, the same entitlements and an Apple secure timestamp. The candidate is **not notarized**: Gatekeeper blocks the first launch until the recipient chooses **Open Anyway** in System Settings › Privacy & Security. Managed Macs may forbid that step. The tracked public certificate (`resources/signing/SoundPlus-Self-Signed.cer`, SHA-1 `E273FF76E542F941089F8CD645288EE86A11500B`) pins every signature. Each designated requirement names the bundle identifier and this certificate root. Updates signed with the same certificate therefore keep the microphone permission.
+
+A self-signed identity has no Team ID. Under the Hardened Runtime, library validation would refuse the bundled ONNX Runtime in the AI helper. In this mode only that helper also gets `com.apple.security.cs.disable-library-validation`, which the plug-in worker and editor already have. The app and audio helper keep library validation.
+
+1. **Once per signing Mac:** run `python3 scripts/signing_identity.py create`. It generates the key in its own keychain (`~/Library/Keychains/SoundPlus-Signing.keychain-db`) and keeps that keychain's random password in the login keychain. It exports only the public certificate. It refuses to replace an existing identity. Back up the signing keychain and its password privately: a new key changes the designated requirement, and macOS then treats the next build as a different app. `python3 scripts/signing_identity.py show` prints the fingerprints. During signing, the release script unlocks the keychain through the Security API and adds it to the search list. It restores the previous list afterwards.
+2. **Freeze the exact candidate:** in a clean detached worktree at the full commit, run `scripts/m09_candidate.py` (see the [M09 program](acceptance/M09_PROGRAM.md#execution-order)). The freeze builds with every test target, runs the complete CTest gate and records the unchanged bundle.
+3. **Sign and package that bundle** from the main checkout at the same commit:
+
+```sh
+python3 scripts/release_macos.py self-signed --candidate "$frozen_worktree" \
+  --build-number 1 --format zip --output build/private-release/self-signed-001 [--approval "$approval_json"]
+```
+
+The command re-verifies the freeze manifest, the full gate, the bundle inventory and the logs. It signs inside-out and verifies each signature against the pinned certificate, Hardened Runtime, timestamp, entitlements and designated requirement. It then builds the ZIP or DMG, copies it with quarantine, unpacks and re-verifies it, and records the actual Gatekeeper exit (3, rejected, until approved). The output holds the archive, `INSTALL.txt` with the SHA-256 and fingerprint checks and the Open Anyway steps, the public certificate, the corresponding source tar, an SBOM and the manifest. PKG is not offered because a self-signed installer cannot be verified by the system Installer. Without `--approval`, the manifest records `distributionApproved: false`. Distribute only a candidate staged with the owner approval described below. `release_macos.py verify-download` accepts self-signed manifests and checks the pinned identity.
+
 ## Authorized release candidate
 
 The owner approved the **AGPLv3 route** on November 23, 2026. Before providing a candidate to testers, obtain documented approval for the exact source snapshot, license terms and third-party notices. Deliver the matching complete corresponding source and build/install scripts to recipients under the adopted terms. The generated source tar is the tracked project build input snapshot. Use the pinned dependency inventory and bundle notices to complete and review the corresponding-source delivery, including the JUCE source and relevant third-party notices. Keep restricted evaluation recordings and user media out of release and source packages. Public visibility of a Git checkout does not by itself establish compliance. [GNU AGPLv3](https://www.gnu.org/licenses/agpl-3.0.en.html) · [JUCE licensing](https://juce.com/get-juce/)
