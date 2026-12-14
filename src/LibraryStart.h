@@ -6,7 +6,7 @@ namespace sp
 struct LibraryStart final : juce::Component
 {
     IconButton folder{"Add folder", ActionIcon::folder, true}, sound{"Open sound", ActionIcon::file, true},
-        movie{"Open video", ActionIcon::match, true};
+        movie{"Open video", ActionIcon::video, true};
     ui::TextActionButton browse{"Browse empty library"};
     LibraryStart()
     {

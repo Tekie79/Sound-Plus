@@ -15,9 +15,14 @@ void check(bool value, const char *why)
 }
 void save(const juce::Image &image, const juce::File &file)
 {
-    auto stream = file.createOutputStream();
+    // A JUCE file output stream defaults to append. Replace the entire previous atlas on every run.
+    juce::MemoryOutputStream stream;
     juce::PNGImageFormat format;
-    check(stream && format.writeImageToStream(image, *stream), "JUCE icon image written");
+    check(format.writeImageToStream(image, stream) && file.replaceWithData(stream.getData(), stream.getDataSize()),
+          "JUCE icon image written");
+    auto saved = juce::ImageFileFormat::loadFrom(file);
+    check(saved.getBounds() == image.getBounds() && file.getSize() == (int64_t)stream.getDataSize(),
+          "Saved icon sheet contains just the current run");
 }
 } // namespace
 void runIconTests(const juce::File &output)
@@ -68,12 +73,15 @@ void runIconTests(const juce::File &output)
             auto x = (i % 8) * 80.f, y = (i / 8) * 64.f;
             sp::icons::draw(g, icon, {x + 24, y + 7, 24, 24});
             g.setColour(sp::ui::muted);
-            g.drawText(juce::String(i) + ": " + juce::String(name).replace("lucide_", "").replace("_svg", ""),
-                       juce::Rectangle<float>(x + 2, y + 35, 76, 25), juce::Justification::centred, true);
+            auto label = juce::String(name).replace("lucide_", "").replace("_svg", "").replace("_png", "");
+            g.drawFittedText(label.replaceCharacter('_', ' '), juce::Rectangle<int>((int)x + 2, (int)y + 35, 76, 25),
+                             juce::Justification::centred, 2);
         }
         save(atlas, output.getChildFile("icons-" + juce::String(scale) + "x.png"));
     }
-    check(parsed == (int)resources.size(), "Repeated semantic aliases share one parsed asset");
+    check(resources.size() == (size_t)sp::ActionIcon::count, "Distinct actions have distinct artwork");
+    check(parsed == (int)resources.size(), "Each icon is parsed exactly once");
+    check(sp::ui::darkPalette[6] == 0xff83aee0, "Midnight retains the original cool blue");
     check(sp::icons::parsedAssetCount() == parsed, "Painting every size and state performs no SVG parsing");
     sp::IconButton button("A translated name", sp::ActionIcon::play);
     button.setButtonText("Stop is only a label");

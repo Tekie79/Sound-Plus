@@ -1,6 +1,7 @@
 #pragma once
 #include "DesignModel.h"
 #include "UIComponents.h"
+#include <optional>
 namespace sp::ui
 {
 inline const auto &fadeInAccent = fadeCurve, &fadeOutAccent = fadeCurve;
@@ -21,22 +22,68 @@ class TextActionButton final : public juce::TextButton
         juce::TextButton::setButtonText(name);
         setTitle(name);
     }
+    void setWorkspaceIcon(ActionIcon icon)
+    {
+        icons::preload();
+        workspaceIcon = icon;
+        repaint();
+    }
+    void setMenuStyle()
+    {
+        menu = true;
+        repaint();
+    }
     void paintButton(juce::Graphics &g, bool over, bool down) override
     {
+        const bool active = getToggleState();
+        const bool focused = keyboardFocus && hasKeyboardFocus(false);
         auto bounds = getLocalBounds().toFloat().reduced(.5f);
-        auto state = button::style(isEnabled(), over, down, getToggleState(), false, false, true);
-        if (!getToggleState() && !over && !down)
+        auto state = button::style(isEnabled(), over, down, active, focused, false, !menu && !workspaceIcon);
+        if (!active && !over && !down && !menu && !workspaceIcon)
             state.fill = raised.withAlpha(isEnabled() ? .78f : .36f);
+        if (workspaceIcon && active && isEnabled())
+            state.fill = raised.interpolatedWith(accent, down ? .26f : over ? .2f : .135f);
         button::paintBackground(g, bounds, state);
-        g.setColour(state.ink);
-        g.setFont(juce::FontOptions(13.f, juce::Font::bold));
-        g.drawFittedText(getButtonText(), getLocalBounds().reduced(3, 0), juce::Justification::centred, 1, .83f);
-        if (hasKeyboardFocus(false))
+        auto label = getLocalBounds().reduced(3, 0).translated(0, down && isEnabled() ? 1 : 0);
+        const juce::Font font(juce::FontOptions(13.f, juce::Font::bold));
+        g.setFont(font);
+        if (workspaceIcon)
         {
-            g.setColour(button::focus);
-            g.drawRoundedRectangle(bounds.reduced(1), radius, 1);
+            const int width = juce::roundToInt(juce::GlyphArrangement::getStringWidth(font, getButtonText()));
+            if (width + 23 <= label.getWidth())
+            {
+                label = label.withSizeKeepingCentre(width + 23, label.getHeight());
+                auto icon = label.removeFromLeft(17).withSizeKeepingCentre(17, 17);
+                label.removeFromLeft(6);
+                icons::draw(g, *workspaceIcon, icon.toFloat(),
+                            !isEnabled() ? icons::Tone::disabled : active ? icons::Tone::selected
+                            : over || down ? icons::Tone::hover : icons::Tone::normal);
+            }
         }
+        g.setColour(state.ink);
+        g.drawFittedText(getButtonText(), label, juce::Justification::centred, 1, .83f);
     }
+    void focusGained(FocusChangeType cause) override
+    {
+        keyboardFocus = cause == focusChangedByTabKey;
+        juce::TextButton::focusGained(cause);
+        repaint();
+    }
+    void mouseDown(const juce::MouseEvent &e) override
+    {
+        keyboardFocus = false;
+        juce::TextButton::mouseDown(e);
+    }
+    bool keyPressed(const juce::KeyPress &key) override
+    {
+        keyboardFocus = true;
+        repaint();
+        return juce::TextButton::keyPressed(key);
+    }
+
+  private:
+    std::optional<ActionIcon> workspaceIcon;
+    bool menu = false, keyboardFocus = false;
 };
 inline juce::Colour trackColour(uint32_t value)
 {

@@ -43,7 +43,7 @@ class SourcePoolView final : public juce::Component,
         add{"Add alternatives", ActionIcon::addLayer}, remove{"Remove alternative", ActionIcon::trash},
         previous{"Previous alternative", ActionIcon::previous}, next{"Next alternative", ActionIcon::next},
         lock{"Lock source choice for variations", ActionIcon::lock},
-        more{"Alternative options", ActionIcon::settings};
+        more{"Alternative options", ActionIcon::alternative};
     juce::ListBox list{"Source alternatives", this};
     bool expanded = false, updating = false, readOnly = false;
     juce::String binding, layerId, signature;

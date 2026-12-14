@@ -313,12 +313,12 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         sp::ui::TextActionButton library{"Library", true}, edit{"Edit", true}, perform{"Perform", true},
             deliver{"Deliver", true};
         sp::ui::TextActionButton generate{"Create"}, transform{"Picture"}, tools{"Tools"};
-        sp::IconButton search{"Search commands", sp::ActionIcon::similar};
+        sp::IconButton search{"Search commands", sp::ActionIcon::commands};
         sp::IconButton settings{"Settings", sp::ActionIcon::settings};
         sp::IconButton save{"Save design", sp::ActionIcon::save};
         sp::ui::FileDragButton transfer{"Prepare audio to drag"};
         sp::IconButton resolveTransfer{"Send to DaVinci Resolve", sp::ActionIcon::resolve};
-        sp::IconButton transferOptions{"Transfer options", sp::ActionIcon::settings};
+        sp::IconButton transferOptions{"Transfer options", sp::ActionIcon::transferOptions};
         sp::IconButton transferReceipts{"Transfer receipts", sp::ActionIcon::history};
         juce::Label transferStatus;
         std::array<sp::ui::TextActionButton *, 4> tabs{&library, &edit, &perform, &deliver};
@@ -326,6 +326,12 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         Shell()
         {
             setTitle("Workspaces");
+            library.setWorkspaceIcon(sp::ActionIcon::libraryMode);
+            edit.setWorkspaceIcon(sp::ActionIcon::editMode);
+            perform.setWorkspaceIcon(sp::ActionIcon::performMode);
+            deliver.setWorkspaceIcon(sp::ActionIcon::deliverMode);
+            for (auto *action : {&generate, &transform, &tools})
+                action->setMenuStyle();
             for (auto *tab : tabs)
                 addAndMakeVisible(*tab);
             for (auto *button : {&save, &search, &settings})
@@ -357,12 +363,11 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
             save.setBounds(tools.removeFromLeft(34));
             search.setBounds(tools.removeFromLeft(34));
             settings.setBounds(tools.removeFromLeft(34));
-            auto nav = getLocalBounds().withSizeKeepingCentre(332, row.getHeight());
+            auto nav = getLocalBounds().withSizeKeepingCentre(396, row.getHeight());
             const auto statusStart = nav.getRight() + 8;
             for (auto *tab : tabs)
             {
-                tab->setBounds(nav.removeFromLeft(79));
-                nav.removeFromLeft(4);
+                tab->setBounds(nav.removeFromLeft(99).reduced(1, 0));
             }
             auto send = row.removeFromRight(106);
             transferOptions.setBounds(send.removeFromRight(34));
@@ -374,6 +379,11 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         void paint(juce::Graphics &g) override
         {
             g.fillAll(sp::ui::surface);
+            auto rail = library.getBounds().getUnion(deliver.getBounds()).toFloat().expanded(3.f);
+            g.setColour(sp::ui::background);
+            g.fillRoundedRectangle(rail, 10.f);
+            g.setColour(sp::ui::line);
+            g.drawRoundedRectangle(rail, 10.f, 1.f);
             g.setColour(sp::ui::accent);
             for (int i = 0; i < 5; ++i)
             {

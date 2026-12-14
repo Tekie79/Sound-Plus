@@ -60,7 +60,7 @@ constexpr const char *resources[]{
     "lucide_circle_check_svg",                // accurate
     "lucide_palette_svg",                     // colour
     "lucide_square_svg",                      // stop
-    "lucide_circle_check_svg",                // installed
+    "lucide_badge_check_svg",                 // installed
     "lucide_lock_open_svg",                   // unlocked
     "lucide_volume_2_svg",                    // unmuted
     "lucide_chevron_down_svg",                // chevronDown
@@ -81,6 +81,34 @@ constexpr const char *resources[]{
     "lucide_mic_svg",
     "davinci_resolve_png",
     "lucide_copy_svg",
+    "lucide_command_svg",                     // commands
+    "lucide_route_svg",                       // transferOptions
+    "lucide_sliders_vertical_svg",            // trackOptions
+    "lucide_grid_3x3_svg",                    // snapGrid
+    "lucide_cable_svg",                       // inputRoute
+    "lucide_clapperboard_svg",                // takeOptions
+    "lucide_shuffle_svg",                     // variationOptions
+    "lucide_arrow_down_to_line_svg",          // addPrint
+    "lucide_folder_cog_svg",                  // renderSettings
+    "lucide_film_svg",                        // video
+    "lucide_piano_svg",                       // instrument
+    "lucide_list_music_svg",                  // noteTools
+    "lucide_git_branch_svg",                  // mapping
+    "lucide_grid_2x2_svg",                    // padTools
+    "lucide_axis_3d_svg",                     // motion
+    "lucide_folder_tree_svg",                 // alternative
+    "lucide_panel_top_open_svg",              // openPlugin
+    "lucide_columns_3_svg",                   // columns
+    "lucide_list_filter_svg",                 // filter
+    "lucide_folder_symlink_svg",              // addCollection
+    "lucide_plug_2_svg",                      // processPlugin
+    "lucide_file_music_svg",                  // sourceFile
+    "lucide_disc_3_svg",                      // outputDisc
+    "lucide_file_input_svg",                  // toEdit
+    "lucide_library_svg",                     // libraryMode
+    "lucide_scissors_line_dashed_svg",        // editMode
+    "lucide_blend_svg",                       // performMode
+    "lucide_package_check_svg",               // deliverMode
 };
 static_assert(std::size(resources) == (size_t)ActionIcon::count);
 using Images = std::array<std::unique_ptr<juce::Drawable>, (size_t)Tone::count>;

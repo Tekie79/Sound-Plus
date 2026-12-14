@@ -23,9 +23,15 @@ Keep Library, Edit, Perform and Deliver on the same native session. The global h
 
 ### Studio visual direction · UI-06
 
-Use the [Krotos Studio performance and editing interface](https://www.krotosaudio.com/krotos-studio-pro-released/) as a reference for a tactile instrument, clear assignment areas and immediate performance feedback. Give SoundPlus its own visual identity. Use near-black layers, luminous mint controls, subtle instrument scales, restrained highlights, and high-contrast labels. Keep the waveform and the XY surface visually dominant. Reserve strong fills for a next action, an active control or a recording state.
+Use the [Krotos Studio performance and editing interface](https://www.krotosaudio.com/krotos-studio-pro-released/) as a reference for a tactile instrument, clear assignment areas and immediate performance feedback. Give SoundPlus its own visual identity. Use near-black layers, the original cool blue accent (`#83AEE0`) on Midnight, subtle instrument scales, restrained highlights, and high-contrast labels. Keep the waveform and the XY surface visually dominant. Reserve strong fills for a next action, an active control or a recording state.
 
 Apply the shared drawing system to Library, Edit, Perform, Deliver, the MIDI roll, insert racks, settings, commands, menus, dialogs and secondary tools. Preserve OS file choosers and vendor-provided editor surfaces. Check idle, hover, pressed, selected, disabled, keyboard focus, error and recording states. Recheck alternative themes and accent choices live. Avoid always-on animations. All visual response must come from UI or metering state.
+
+### Icon and button language · UI-07
+
+- Group Library, Edit, Perform and Deliver into one switch with a different symbol and a visible label per workspace. Keep Create, Picture and Tools visually quieter. Preserve a single Save in the workspace header and Command-S in Edit.
+- Reserve the gear for global settings. Distinguish inputs, tracks, grid, pad actions, macro assignment, instruments and routing. Keep repeated instances of the same action consistent. A file, rendered output and prepared drag must be distinguishable.
+- Use the existing licensed Lucide family and SoundPlus audio symbols. Check every registered asset at 1× and 2× in all six tones. Do not parse assets during paint. Keep the circular play control distinct from labeled primary actions. Verify pointer, keyboard and accessibility names separately.
 
 ## Discovery and audition
 

@@ -85,7 +85,7 @@ class LibraryView final : public juce::Component,
     void lookAndFeelChanged() override;
     IconButton sendTransfer{"Send to DaVinci Resolve", ActionIcon::resolve};
     ui::FileDragButton dragTransfer{"Prepare audio to drag"};
-    IconButton transferOptions{"Transfer options", ActionIcon::settings};
+    IconButton transferOptions{"Transfer options", ActionIcon::transferOptions};
     class AuditionMeter : public juce::Component
     {
       public:
@@ -97,7 +97,7 @@ class LibraryView final : public juce::Component,
         float level = 0.f, held = 0.f;
         double holdUntil = 0;
     } auditionMeter;
-    IconButton processPlugin{"Process selected source/range with Plug-in", ActionIcon::processing};
+    IconButton processPlugin{"Process selected source/range with Plug-in", ActionIcon::processPlugin};
     friend struct CorrectionViewTestAccess;
     friend class Benchmark;
     friend struct LayoutViewTestAccess;
@@ -211,7 +211,7 @@ class LibraryView final : public juce::Component,
     IconButton favoriteButton{"Favorite selected sound or range", ActionIcon::keep};
     IconButton collectionSelector{"All Sounds", ActionIcon::chevronDown, true};
     IconButton newCollection{"New Collection", ActionIcon::newDocument};
-    IconButton addToCollection{"Add to Collection", ActionIcon::folder, true};
+    IconButton addToCollection{"Add to Collection", ActionIcon::addCollection, true};
     void rebuildNavigation();
     juce::String navigationName(int) const;
     void chooseNavigation(int);
@@ -310,8 +310,8 @@ class LibraryView final : public juce::Component,
     IconButton clearReference{"Clear reference", ActionIcon::cancel},
         addReference{"Add containing folder to Library", ActionIcon::folder};
     IconButton designer{"Designer", ActionIcon::layers, true},
-        addDesigner{"Add to Edit", ActionIcon::addLayer},
-        referenceDesigner{"Add reference to Designer", ActionIcon::addLayer};
+        addDesigner{"Add to Edit", ActionIcon::toEdit},
+        referenceDesigner{"Add reference to Designer", ActionIcon::toEdit};
     ui::FileDragButton dragOriginal{"Drag complete original file"};
     bool compact = false;
     juce::Label scopeLabel;
@@ -362,9 +362,9 @@ class LibraryView final : public juce::Component,
     std::set<int> metadataColumns;
     std::map<int, juce::String> embeddedColumns;
     IconButton editTags{"Edit catalog metadata", ActionIcon::rename},
-        filterMetadata{"Filters", ActionIcon::processing};
+        filterMetadata{"Filters", ActionIcon::filter};
     uint64_t tagsVersion = 0, headerJobVersion = 0;
-    IconButton columnsButton{"Columns", ActionIcon::settings};
+    IconButton columnsButton{"Columns", ActionIcon::columns};
     juce::String selectionNotice;
     juce::Label summary, detail, transport, status, volumeLabel;
     RecordingDetailsPanel recordingDetails;

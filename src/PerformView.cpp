@@ -465,7 +465,7 @@ PerformView::PerformView(DesignSession &s, std::shared_ptr<WaveformPool> pool)
         };
         macroEnable[n] = std::make_unique<IconButton>("Enable macro", ActionIcon::check);
         macroReset[n] = std::make_unique<IconButton>("Reset macro", ActionIcon::history);
-        macroMap[n] = std::make_unique<IconButton>("Edit macro mappings", ActionIcon::settings);
+        macroMap[n] = std::make_unique<IconButton>("Edit macro mappings", ActionIcon::mapping);
         for (auto *b : {macroEnable[n].get(), macroReset[n].get(), macroMap[n].get()})
             addAndMakeVisible(b);
         macroEnable[n]->setToggleable(true);

@@ -1,5 +1,26 @@
 # SoundPlus icon system and theme pass
 
+## SoundPlus 0.2 · Filmmaker workspace
+
+The [registry](../src/IconRegistry.cpp) now covers **101 actions with 101 distinct assets**. This includes 90 unmodified Lucide SVGs, ten in-house audio and timeline symbols and the existing Resolve logo. The [manifest](../resources/icons/manifest.json) records every action, path and digest. The 29 new Lucide SVGs come from the same revision and license as the previous set.
+
+Midnight uses its original cool blue `#83AEE0`. The four workspaces share a recessed switch with visible titles. Create, Picture and Tools sit on the toolbar as text menus. The header provides one Save. Raised primary actions use a subtle bevel. The transport keeps its circular shape. A press moves the contents one logical point and keyboard navigation draws a separate outline.
+
+| Task | Symbol |
+| --- | --- |
+| Library, Edit, Perform, Deliver | Library shelves, cut line, blend, checked package |
+| Settings, command search, transfer options | Gear, command key, route |
+| Filters, columns, collection membership | Filter list, columns, linked folder |
+| Recording input, track options, snap targets | Cable, vertical sliders, grid |
+| Original, ready output, prepare to drag | Music file, disc, document with pointer |
+| MIDI instrument, note actions | Piano, music list |
+| Macro mapping, pad actions, spatial motion | Branch, four cells, three axes |
+| Plug-in processing, live editor | Plug, open window |
+
+Use one symbol consistently for identical actions on different tracks, pads or workspaces. Reserve the gear for application settings. The `icon_system` test renders each asset in six tones at 1× and 2×, checks uniqueness and replaces previous PNGs on repeat runs. See the [development record](FILMMAKER_BUILD.md) for the latest checks.
+
+## Earlier implementation record
+
 Implemented from `006890e`, preserving the editable fade curves, Designer v1.1.1 corrections and Library selection-follow audition. No applicable AGENTS.md was present. This pass changes presentation, explicit icon state and small toolbar spacing; the document schema, stock DSP, session lifecycle and file-drop callbacks remain in place.
 
 ## Family, geometry and loading

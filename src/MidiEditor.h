@@ -56,12 +56,12 @@ class MidiEditor final : public juce::Component
         }
     } look;
     juce::Label title;
-    IconButton actions{"Notes", ActionIcon::layers, true};
+    IconButton actions{"Notes", ActionIcon::noteTools, true};
     void noteMenu();
     void selectionSummary();
     juce::ComboBox tool, snap, controller;
     juce::Slider strength;
-    IconButton close{"Close piano roll", ActionIcon::cancel}, settings{"Instrument", ActionIcon::settings},
+    IconButton close{"Close piano roll", ActionIcon::cancel}, settings{"Instrument", ActionIcon::instrument},
         quantizeButton{"Quantize selected notes", ActionIcon::snap},
         zoomIn{"Zoom piano roll in", ActionIcon::zoom}, zoomOut{"Zoom piano roll out", ActionIcon::zoomOut};
     std::unique_ptr<juce::FileChooser> chooser;

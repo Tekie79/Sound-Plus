@@ -2,6 +2,7 @@
 #include "DesignerView.h"
 #include "PerformanceState.h"
 #include <iostream>
+#include <set>
 namespace
 {
 int checks = 0;
@@ -114,6 +115,12 @@ struct DesignerViewTestAccess
         view.session.document = d;
         view.refresh();
         view.inspectorOpen = true;
+        std::set<ActionIcon> symbols{view.snapOptions.renderedIcon(), view.inputOptions.renderedIcon(),
+                                     view.variationSettings.renderedIcon(), view.dragOriginal.renderedIcon(),
+                                     view.dragOutput.renderedIcon(), view.takeOptions.renderedIcon(),
+                                     view.addPrint.renderedIcon(), view.addTrackButton.renderedIcon(),
+                                     ActionIcon::settings};
+        check(symbols.size() == 9, "Edit tools, files, track creation and settings are distinguishable");
         for (int width : {688, 774})
         {
             view.setSize(width, 648);
@@ -226,6 +233,11 @@ struct DesignerViewTestAccess
         view.refresh();
         select(2);
         view.compare.onClick();
+        view.useWorkspaceShell();
+        view.setSize(1040, 680);
+        check(!view.saveButton.isVisible() && view.saveButton.getBounds().isEmpty() &&
+                  view.undoButton.isVisible() && view.redoButton.isVisible(),
+              "Workspace header owns Save while Edit retains the local history actions");
         view.session.open(saved);
         check(view.session.transitionPending() && view.lastComparison.isEmpty() && !view.compare.isEnabled(),
               "Same-ID document reopening clears return state during the transition");

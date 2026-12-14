@@ -529,6 +529,8 @@ DesignerView::DesignerView(const juce::File &catalog, AudioClient &client, juce:
             session.addExternal(output);
         }
     };
+    dragOriginal.setIcon(ActionIcon::sourceFile);
+    dragOutput.setIcon(ActionIcon::outputDisc);
     dragOutput.resolveFile = [this] { return session.readyOutput(); };
     dragOutput.resolveFiles = [this] { return session.readyFiles(); };
     dragOriginal.setTooltip("Drag the complete unprocessed original file. The receiving app may reference "
@@ -1596,6 +1598,7 @@ void DesignerView::resized()
     tx += 28;
     takeStatus.setBounds(tx, 96, std::max(0, getWidth() - tx - 12), 30);
     canvasViewport.setVisible(!performMode);
+    saveButton.setVisible(!shell);
     addTrackButton.setVisible(!performMode);
     addTrackButton.setBounds(456, 55, 30, 32);
     mixerButton.setVisible(!performMode);
@@ -1672,9 +1675,10 @@ void DesignerView::resized()
         browse.setBounds(12, 54, 66, 30);
         newButton.setBounds(84, 54, 30, 30);
         openButton.setBounds(118, 54, 30, 30);
-        saveButton.setBounds(152, 54, 30, 30);
-        undoButton.setBounds(188, 54, 30, 30);
-        redoButton.setBounds(222, 54, 30, 30);
+        // The persistent workspace header owns Save. Leave space between action groups.
+        saveButton.setBounds({});
+        undoButton.setBounds(168, 54, 30, 30);
+        redoButton.setBounds(202, 54, 30, 30);
         addTrackButton.setBounds(256, 54, 30, 30);
         projectTools.setBounds(290, 54, 30, 30);
         mixerButton.setBounds(324, 54, 58, 30);

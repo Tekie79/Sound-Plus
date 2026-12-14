@@ -239,7 +239,7 @@ LibraryView::LibraryView(const juce::File &db, const juce::File &executable, boo
     welcome.browse.onClick = [this] { explored = true; refreshStart(); search.grabKeyboardFocus(); };
     columnsButton.onClick = [this] { showMetadataColumns(); };
     sendTransfer.setIconSize(33.f);
-    dragTransfer.setIcon(ActionIcon::drag);
+    dragOriginal.setIcon(ActionIcon::sourceFile);
     dragTransfer.setIconSize(26.f);
     transport.setColour(juce::Label::textColourId, amber);
     transport.setVisible(false);

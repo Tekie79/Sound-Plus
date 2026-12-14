@@ -428,7 +428,7 @@ class HostedRackView final : public juce::Component
         transfer{"Copy or move external insert", ActionIcon::duplicate},
         savePreset{"Save insert preset", ActionIcon::save},
         openPreset{"Open insert preset", ActionIcon::open},
-        editor{"Open or focus live editor", ActionIcon::settings},
+        editor{"Open or focus live editor", ActionIcon::openPlugin},
         parameters{"Show external insert parameters", ActionIcon::chevron},
         more{"Effect actions", ActionIcon::more};
     juce::Viewport parameterViewport;

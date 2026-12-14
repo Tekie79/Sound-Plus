@@ -22,15 +22,15 @@ struct ThemeDefinition
 };
 inline constexpr Palette darkPalette{
     0xff0a0c10, 0xff12151b, 0xff1c212a, 0xff303744, 0xfff2f5f9, 0xffa3aebb,
-    0xff58ebc3, 0xffc0cad5, 0xfff8fbfe, 0xff697482, 0xffb2f9e7};
+    0xff83aee0, 0xffc0cad5, 0xfff8fbfe, 0xff697482, 0xffbed3eb};
 inline constexpr Palette lightPalette{
     0xffbccad4, 0xffcad6df, 0xffd7e1e8, 0xff8a9eb0, 0xff14243a, 0xff405366,
     0xff204a75, 0xff344b60, 0xff1c3750, 0xff607386, 0xff326798};
-// The default stays on the Midnight preference key, with a mint instrument accent.
+// Midnight retains the original cool blue. Explicit accent overrides take precedence.
 inline constexpr std::array<ThemeDefinition, 4> themes{{
     {"midnight", "Midnight", false, darkPalette,
-     {0xffffc384, 0xffef7274, 0xffff8866, 0xffdfab63, 0xff272d37, 0xff142a29, 0xff1d3a37, 0xff724a35,
-      0xffa1fae0, 0xff22473f}},
+     {0xffffc384, 0xffef7274, 0xffff8866, 0xffdfab63, 0xff272d37, 0xff1d2b39, 0xff263d54, 0xff724a35,
+      0xffa1d2ff, 0xff334c61}},
     {"daylight", "Daylight", true, lightPalette,
      {0xff7a4a00, 0xffa01f2a, 0xffa8321a, 0xff7a4f00, 0xff9aabba, 0xffb3c4d2, 0xffa6bacb, 0xffd8a690,
       0xff0d6152, 0xffadc0d0}},
@@ -105,12 +105,18 @@ inline Style style(bool enabled, bool over, bool down, bool selected, bool focus
 inline void paintBackground(juce::Graphics &g, juce::Rectangle<float> bounds, const Style &state,
                             bool primary = false)
 {
-    auto corner = primary ? bounds.getHeight() * .5f : (float)radius;
-    g.setColour(state.fill);
-    g.fillRoundedRectangle(bounds, corner);
-    if (!state.fill.isTransparent() && !primary)
+    const bool round = primary && std::abs(bounds.getWidth() - bounds.getHeight()) < 2.f;
+    const float corner = round ? bounds.getHeight() * .5f
+                               : std::min(bounds.getHeight() * .25f, primary ? 10.f : (float)radius);
+    if (!state.fill.isTransparent())
     {
-        g.setColour(state.selectedMark ? state.ink.withAlpha(.38f) : text.withAlpha(.075f));
+        // A shallow bevel for raised controls. Keep transparent toolbar targets quiet at rest.
+        const auto lift = primary ? .095f : .035f;
+        auto top = state.fill.interpolatedWith(juce::Colours::white.withAlpha(state.fill.getFloatAlpha()), lift);
+        g.setGradientFill(juce::ColourGradient::vertical(top, bounds.getY(), state.fill, bounds.getBottom()));
+        g.fillRoundedRectangle(bounds, corner);
+        g.setColour(state.selectedMark ? state.ink.withAlpha(.38f)
+                                       : primary ? juce::Colours::white.withAlpha(.17f) : text.withAlpha(.085f));
         g.drawRoundedRectangle(bounds, corner, 1.f);
     }
     // A shape cue survives grayscale/color-vision changes; it is not keyboard focus.

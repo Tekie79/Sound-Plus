@@ -57,7 +57,7 @@
     "accurate": "circle-check",
     "colour": "palette",
     "stop": "square",
-    "installed": "circle-check",
+    "installed": "badge-check",
     "unlocked": "lock-open",
     "unmuted": "volume-2",
     "chevronDown": "chevron-down",
@@ -70,7 +70,42 @@
     "repeatOne": "repeat-1",
     "addEffect": "plus",
     "more": "ellipsis",
-    "effectEnabled": "power"
+    "effectEnabled": "power",
+    "marker": "custom:timeline_marker",
+    "previousMarker": "custom:timeline_marker_previous",
+    "nextMarker": "custom:timeline_marker_next",
+    "record": "circle",
+    "microphone": "mic",
+    "resolve": "custom:davinci_resolve",
+    "copy": "copy",
+    "commands": "command",
+    "transferOptions": "route",
+    "trackOptions": "sliders-vertical",
+    "snapGrid": "grid-3x3",
+    "inputRoute": "cable",
+    "takeOptions": "clapperboard",
+    "variationOptions": "shuffle",
+    "addPrint": "arrow-down-to-line",
+    "renderSettings": "folder-cog",
+    "video": "film",
+    "instrument": "piano",
+    "noteTools": "list-music",
+    "mapping": "git-branch",
+    "padTools": "grid-2x2",
+    "motion": "axis-3d",
+    "alternative": "folder-tree",
+    "openPlugin": "panel-top-open",
+    "columns": "columns-3",
+    "filter": "list-filter",
+    "addCollection": "folder-symlink",
+    "processPlugin": "plug-2",
+    "sourceFile": "file-music",
+    "outputDisc": "disc-3",
+    "toEdit": "file-input",
+    "libraryMode": "library",
+    "editMode": "scissors-line-dashed",
+    "performMode": "blend",
+    "deliverMode": "package-check"
   },
   "assets": {
     "arrow-down": {
@@ -332,6 +367,150 @@
     "power": {
       "path": "resources/icons/lucide/lucide_power.svg",
       "sha256": "1e6b84a659aa43f826cdd8df0a63d349720004e2ccb10c33e415a990a311aa05"
+    },
+    "custom:timeline_marker": {
+      "path": "resources/icons/custom/timeline_marker.svg",
+      "sha256": "fd7a210866b862c62bed3764829c8625dfb215b272235f048eebeb94adfe929c"
+    },
+    "custom:timeline_marker_previous": {
+      "path": "resources/icons/custom/timeline_marker_previous.svg",
+      "sha256": "5bbfc396365660ea44d9be3d2b5d7e7e3c4781a05b03a942837070b55f37b336"
+    },
+    "custom:timeline_marker_next": {
+      "path": "resources/icons/custom/timeline_marker_next.svg",
+      "sha256": "f0fb895b1a6115d9f8dacedc0c68f824893a74ff2b02b924ea84842e031ccb52"
+    },
+    "circle": {
+      "path": "resources/icons/lucide/lucide_circle.svg",
+      "sha256": "4377070e48fc792bea57dfaf63ea5dd6c4dbb08dc46136759f1019746beb0d26"
+    },
+    "mic": {
+      "path": "resources/icons/lucide/lucide_mic.svg",
+      "sha256": "94abfc3051f4779e487de6f838aaa527ad550ca42060d3a50ab2e67a5aa8f1a0"
+    },
+    "custom:davinci_resolve": {
+      "path": "resources/icons/custom/davinci_resolve.png",
+      "sha256": "5bebeb05be54760fffa347a43f9efa6bf6ddf5711474987da1b51f31155a6ed6"
+    },
+    "copy": {
+      "path": "resources/icons/lucide/lucide_copy.svg",
+      "sha256": "9b66aa34983679e4b84a2ee4c5ff8d90e89ef7668ba2ade78413caced954c301"
+    },
+    "badge-check": {
+      "path": "resources/icons/lucide/lucide_badge_check.svg",
+      "sha256": "a83b36e35ed35be896c5e5d39d0a63ba4368735ac22f09a26a31726259467775"
+    },
+    "command": {
+      "path": "resources/icons/lucide/lucide_command.svg",
+      "sha256": "403972f508e49217baa1371f52d856a25c67eca1d324557c0455b1a657d109fc"
+    },
+    "route": {
+      "path": "resources/icons/lucide/lucide_route.svg",
+      "sha256": "604820e266c9b2addc2fab610c9f11e1ab3a154bbbc2bc8625401adaa66ab3ee"
+    },
+    "sliders-vertical": {
+      "path": "resources/icons/lucide/lucide_sliders_vertical.svg",
+      "sha256": "18b998ba7147e7b92288a599ce204efd1e829b2d0b4abeb74218d62d98051940"
+    },
+    "grid-3x3": {
+      "path": "resources/icons/lucide/lucide_grid_3x3.svg",
+      "sha256": "6c24155397cf0e751c05931bae68e67e4fe0fd58baeb7b29e9f80c90ed1d5194"
+    },
+    "cable": {
+      "path": "resources/icons/lucide/lucide_cable.svg",
+      "sha256": "939a8e577c9b0eaf824fd288b3f3b760d7eca3ef30c910dbee60da2e215baa16"
+    },
+    "clapperboard": {
+      "path": "resources/icons/lucide/lucide_clapperboard.svg",
+      "sha256": "e4d78946cda7812f13c431c68b6d4d0077a92217c7f468667a203f237e247d7e"
+    },
+    "shuffle": {
+      "path": "resources/icons/lucide/lucide_shuffle.svg",
+      "sha256": "7051f9ba993df6e7fefd9e3ffccb5d812e0f83c89e1287a850111295202edee0"
+    },
+    "arrow-down-to-line": {
+      "path": "resources/icons/lucide/lucide_arrow_down_to_line.svg",
+      "sha256": "d44032ba6c8d27fa6b1589831a4cf5e22acf3b1e7bb7852913c1bf323b1fd7de"
+    },
+    "folder-cog": {
+      "path": "resources/icons/lucide/lucide_folder_cog.svg",
+      "sha256": "8faae4909dbf68c58237c9403ea5b4fbfdd95e76d2494c0d93a621c596320e08"
+    },
+    "film": {
+      "path": "resources/icons/lucide/lucide_film.svg",
+      "sha256": "85cfa80821b34f512bd401a1249957c9f2f612497602ecc31dff39517823ee52"
+    },
+    "piano": {
+      "path": "resources/icons/lucide/lucide_piano.svg",
+      "sha256": "acdb781a29f075c0afb4abf48b6ca46420e22684ff5c98e3e05838a6d586c2d4"
+    },
+    "list-music": {
+      "path": "resources/icons/lucide/lucide_list_music.svg",
+      "sha256": "e86c9d93aab1828013afca1ecc679f9eea432881ea373f97064801b5768d2580"
+    },
+    "git-branch": {
+      "path": "resources/icons/lucide/lucide_git_branch.svg",
+      "sha256": "041f04acc8f92657b849540f0440e2e85d0df0b8da2365611e81b9bebfafc4eb"
+    },
+    "grid-2x2": {
+      "path": "resources/icons/lucide/lucide_grid_2x2.svg",
+      "sha256": "dc1896d3b22e88e0ba45a77bc8e947b7a01d0c9fb5ff77d07d24a5589816bb84"
+    },
+    "axis-3d": {
+      "path": "resources/icons/lucide/lucide_axis_3d.svg",
+      "sha256": "edea2bc3b4f6d3b896e444c946d034064273861edd5d1bcba51df16a49730959"
+    },
+    "folder-tree": {
+      "path": "resources/icons/lucide/lucide_folder_tree.svg",
+      "sha256": "5ae312d0220f67ddfba08d34920574199ad6193e9aaabe277d7c4ba373d7a2ab"
+    },
+    "panel-top-open": {
+      "path": "resources/icons/lucide/lucide_panel_top_open.svg",
+      "sha256": "034e903884bfb94acecbc0c2873db20c8ba055b36b1dd458f736b6fa8e5cff07"
+    },
+    "columns-3": {
+      "path": "resources/icons/lucide/lucide_columns_3.svg",
+      "sha256": "c297e5d7d9b4f7e685b9beceaeb8819fa5eed97101b38090a036385e37a9a85e"
+    },
+    "list-filter": {
+      "path": "resources/icons/lucide/lucide_list_filter.svg",
+      "sha256": "36b94082bd7f161244c06a27cdeea647cb99ee5b805183cbeaf7ac3155a7103b"
+    },
+    "folder-symlink": {
+      "path": "resources/icons/lucide/lucide_folder_symlink.svg",
+      "sha256": "27ad4cd394ec48540b479d1e6df61c1796f9e1a77cb5ec7a4012aad8c6a08fba"
+    },
+    "plug-2": {
+      "path": "resources/icons/lucide/lucide_plug_2.svg",
+      "sha256": "ed50cf120a916c984cc308f8a2815cb33d0ba5f929da7db581b71bcd95f6f319"
+    },
+    "file-music": {
+      "path": "resources/icons/lucide/lucide_file_music.svg",
+      "sha256": "3590a42fac78e9d87e28062cf5572ddb963ba501b197c983033745cad0793954"
+    },
+    "disc-3": {
+      "path": "resources/icons/lucide/lucide_disc_3.svg",
+      "sha256": "93b3102c857a46d590ffc268a8d9ea740abf9bfb30f76de42b9899e34bbba438"
+    },
+    "file-input": {
+      "path": "resources/icons/lucide/lucide_file_input.svg",
+      "sha256": "8c654aca5f51c6c814c75c686324d6ab3ce1f6bacfc70e7f4a8473cb063f4321"
+    },
+    "library": {
+      "path": "resources/icons/lucide/lucide_library.svg",
+      "sha256": "892ba1bd1ee2e5bba320eea1c30c83ed83055ded5a0a0c0e7e4ee5fb06c307a5"
+    },
+    "scissors-line-dashed": {
+      "path": "resources/icons/lucide/lucide_scissors_line_dashed.svg",
+      "sha256": "94d7ad32a087b1130a45b112ff726190bb374a5569df1ebb930b95530231b243"
+    },
+    "blend": {
+      "path": "resources/icons/lucide/lucide_blend.svg",
+      "sha256": "cff13925b80ff33a4f9c58114105c7077e2a24bbf1c5b9eb361d7bc706f92240"
+    },
+    "package-check": {
+      "path": "resources/icons/lucide/lucide_package_check.svg",
+      "sha256": "ce6b0e8a3102a9dc0a00b68f613dfd43ca6fa45182bc13786aafc338c1961fcf"
     }
   }
 }

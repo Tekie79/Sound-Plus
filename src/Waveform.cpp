@@ -515,7 +515,11 @@ void WaveformView::paint(juce::Graphics &g)
     g.setColour(ui::line.withAlpha(.65f));
     g.drawHorizontalLine((int)area.getCentreY(), 0.f, area.getWidth());
     for (int i = 1; i < 12; ++i)
-        g.drawVerticalLine(getWidth() * i / 12, area.getY(), area.getBottom());
+    {
+        const int x = getWidth() * i / 12;
+        g.drawVerticalLine(x, area.getY(), area.getY() + 4);
+        g.drawVerticalLine(x, area.getBottom() - 4, area.getBottom());
+    }
     {
         juce::Graphics::ScopedSaveState clip(g);
         g.reduceClipRegion(area.toNearestInt());

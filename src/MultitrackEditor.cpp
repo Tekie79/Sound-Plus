@@ -36,7 +36,7 @@ struct MultitrackEditor::Header final : juce::Component
     juce::String id;
     juce::Label name;
     IconButton expand{"Show automation", ActionIcon::chevron}, mute{"Mute track", ActionIcon::mute},
-        solo{"Solo track", ActionIcon::solo}, more{"Track options", ActionIcon::settings},
+        solo{"Solo track", ActionIcon::solo}, more{"Track options", ActionIcon::trackOptions},
         arm{"Arm Audio Track", ActionIcon::microphone};
     ui::ColourSwatchButton colour{"Track colour"};
     juce::Slider level;

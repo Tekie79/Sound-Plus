@@ -89,11 +89,11 @@ class DesignerView final : public juce::Component,
     void showSnapOptions();
     void showInputRecordingOptions();
     IconButton recordAudio{"Record armed Audio Tracks (R)", ActionIcon::record},
-        inputOptions{"Audio recording options", ActionIcon::settings};
+        inputOptions{"Audio recording options", ActionIcon::inputRoute};
     IconButton zoomIn{"Zoom in (Command-wheel)", ActionIcon::zoom}, zoomOut{"Zoom out", ActionIcon::zoomOut},
         fitAll{"Fit design", ActionIcon::fit}, fitSelected{"Fit selected layers", ActionIcon::fitSelection},
         snap{"Enable snapping (Command temporarily bypasses)", ActionIcon::snap},
-        snapOptions{"Snap targets and grid", ActionIcon::settings},
+        snapOptions{"Snap targets and grid", ActionIcon::snapGrid},
         scrub{"Audible forward-grain preview", ActionIcon::scrub},
         verticalIn{"Increase track height (Command-Option-wheel)", ActionIcon::verticalIn},
         verticalOut{"Decrease track height", ActionIcon::verticalOut};
@@ -133,13 +133,13 @@ class DesignerView final : public juce::Component,
     juce::ComboBox takeContext;
     ui::TextActionButton recordTake{"Record"}, renderTake{"Render Take"};
     IconButton stopTake{"Stop take", ActionIcon::stop}, keepTake{"Keep / rename take", ActionIcon::rename},
-        takeOptions{"Take options", ActionIcon::settings};
+        takeOptions{"Take options", ActionIcon::takeOptions};
     juce::Label takeStatus;
     void nameTakeDialog();
     void takePopup();
     void refreshTakes();
     std::unique_ptr<juce::Component> makeRenderPanel();
-    IconButton processPlugin{"Process finalized output with Plug-in", ActionIcon::processing};
+    IconButton processPlugin{"Process finalized output with Plug-in", ActionIcon::processPlugin};
     ui::FileDragButton dragOutput{"Drag WAV"}, dragOriginal{"Drag Original"};
     AudioClient &audio;
     ui::LookAndFeel look;
@@ -216,14 +216,14 @@ class DesignerView final : public juce::Component,
     IconButton play{"Play design", ActionIcon::play},
         accurate{"Accurate audition from playhead", ActionIcon::accurate},
         generate{"Generate variations", ActionIcon::variations},
-        variationSettings{"Variation bounds and enabled parameters", ActionIcon::settings};
+        variationSettings{"Variation bounds and enabled parameters", ActionIcon::variationOptions};
     IconButton keep{"Keep variation", ActionIcon::keep}, rename{"Rename variation", ActionIcon::rename},
         discard{"Discard variation", ActionIcon::trash},
         compare{"Compare with original", ActionIcon::compare};
     IconButton render{"Render Design", ActionIcon::render},
         renderSelection{"Render selected layer", ActionIcon::renderSelection},
-        renderSettings{"Render settings", ActionIcon::settings}, cancel{"Cancel render", ActionIcon::cancel},
-        addPrint{"Add completed output as layer", ActionIcon::addLayer},
+        renderSettings{"Render settings", ActionIcon::renderSettings}, cancel{"Cancel render", ActionIcon::cancel},
+        addPrint{"Add completed output as layer", ActionIcon::addPrint},
         copyOriginal{"Copy Original to Project", ActionIcon::copyOriginal};
     IconButton recover{"Recover autosave", ActionIcon::history},
         chooseFolder{"Choose permanent output folder", ActionIcon::folder};

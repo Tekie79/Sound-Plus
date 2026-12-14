@@ -31,6 +31,7 @@ class DeliveryWorkspace final : public juce::Component, private juce::Timer
             timerCallback();
         };
         reveal.onClick = [this] { designer.session.lastOutput.revealToUser(); };
+        drag.setIcon(ActionIcon::outputDisc);
         drag.resolveFile = [this] { return verified ? designer.session.lastOutput : juce::File(); };
         drag.resolveFiles = [this]
         {

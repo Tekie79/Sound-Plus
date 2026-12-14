@@ -79,6 +79,8 @@ class IconButton : public juce::TextButton
                     : !disclosure && getToggleState() ? icons::Tone::selected
                     : over || down                    ? icons::Tone::hover
                                                       : icons::Tone::normal;
+        if (down && isEnabled())
+            g.addTransform(juce::AffineTransform::translation(0.f, 1.f));
         // Scale the original 24x24 viewBox, never the tight path bounds.
         icons::draw(g, renderedIcon(), {start, (getHeight() - size) * .5f, size, size}, tone);
         if (showLabel)
