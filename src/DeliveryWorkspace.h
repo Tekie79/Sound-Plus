@@ -1,5 +1,6 @@
 #pragma once
 #include "DesignerView.h"
+#include "OutputVerification.h"
 
 namespace sp
 {
@@ -30,21 +31,33 @@ class DeliveryWorkspace final : public juce::Component, private juce::Timer
             timerCallback();
         };
         reveal.onClick = [this] { designer.session.lastOutput.revealToUser(); };
-        drag.resolveFile = [this] { return designer.session.lastOutput; };
+        drag.resolveFile = [this] { return verified ? designer.session.lastOutput : juce::File(); };
         drag.resolveFiles = [this]
         {
             for (const auto &output : designer.session.document.outputs)
-                if (output.path == designer.session.lastOutput.getFullPathName())
+                if (verified && output.path == designer.session.lastOutput.getFullPathName() &&
+                    stamp.isNotEmpty() && stamp == receiptStamp(output))
                     return outputFiles(output);
             return juce::StringArray{};
         };
         status.setTitle("Export status");
+        render.setPrimary();
+        render.setIconSize(18);
+        preview.setTooltip("Play or stop the current design");
+        addAndMakeVisible(comparison);
+        comparison.setTitle("Saved export comparison");
+        comparison.setFont(juce::FontOptions(14.f));
+        addAndMakeVisible(verification);
+        verification.setTitle("File verification");
     }
 
     void enter()
     {
         resetSettings();
         signature.clear();
+        comparisonKey.clear();
+        stamp.clear();
+        verified = false;
         timerCallback();
         startTimerHz(5);
     }
@@ -52,53 +65,121 @@ class DeliveryWorkspace final : public juce::Component, private juce::Timer
     void paint(juce::Graphics &g) override
     {
         g.fillAll(ui::background);
-        g.setColour(ui::surface);
-        g.fillRoundedRectangle(settingsCard.toFloat(), 12);
-        g.fillRoundedRectangle(outputCard.toFloat(), 12);
-        g.setColour(ui::text);
-        g.setFont(juce::FontOptions(18.f, juce::Font::bold));
-        g.drawText("Export", settingsCard.withHeight(44).reduced(14, 0), juce::Justification::centredLeft);
-        g.drawText("Exports", outputCard.withHeight(44).reduced(14, 0), juce::Justification::centredLeft);
-        g.setColour(ui::muted);
-        g.setFont(juce::FontOptions(12.f));
-        g.drawText(designer.session.outputFolder().getFullPathName(),
-                   outputCard.reduced(14, 0).withTrimmedTop(142).withHeight(22),
-                   juce::Justification::centredLeft, true);
+        for (auto r : {settingsCard, outputCard, savedCard})
+        {
+            g.setColour(ui::surface);
+            g.fillRoundedRectangle(r.toFloat(), 12);
+            g.setColour(ui::line);
+            g.drawRoundedRectangle(r.toFloat().reduced(.5f), 12, 1);
+        }
+        auto line = [&](auto r, int top, const juce::String &content, float size, juce::Colour ink)
+        {
+            g.setColour(ink);
+            g.setFont(juce::FontOptions(size, size > 16 ? juce::Font::bold : juce::Font::plain));
+            g.drawText(content, r.reduced(18, 0).withTrimmedTop(top).withHeight(34),
+                       juce::Justification::centredLeft, true);
+        };
+        line(settingsCard, 10, "Export settings", 18, ui::text);
+        auto &d = designer.session.document;
+        auto &s = d.renderSettings;
+        auto *take = selectedTake(d);
+        const auto end = s.last < 0 ? mixDuration(d.activeMix(), d.sampleRate) : s.last;
+        double duration = take ? take->outputFrames / take->captureRate : std::max(0., (end - s.first) / d.sampleRate);
+        auto format = juce::String(s.sampleRate / 1000., 1) + " kHz    /    " +
+                      juce::String(s.bits) + (s.bits == 32 ? " float" : " bit") + "    /    ";
+        format += s.layout == "same" ? layoutName(d.activeMix().layout) :
+                  s.layout.isNotEmpty() ? s.layout : juce::String(s.channels) + " ch";
+        format += s.splitMono ? "    /    Split mono" : s.aiffCopy ? "    /    WAV + AIFF" : "    /    WAV";
+        line(outputCard, 12, take ? "CURRENT TAKE" : "CURRENT MIX", 14, ui::accent);
+        line(outputCard, 54, juce::String(duration + s.tailSeconds, 3) + " s", 30, ui::text);
+        line(outputCard, 88, juce::String(duration, 3) + " s audio   +   " +
+             juce::String(s.tailSeconds, 3) + " s tail", 14, ui::muted);
+        line(outputCard, 119, format, 15, ui::text);
+        line(outputCard, 157, designer.session.outputFolder().getFullPathName(), 13, ui::muted);
+        line(savedCard, 11, "SAVED EXPORTS", 14, ui::accent);
+        line(savedCard, 151, "Drag sends the selected file or split set. Play previews the current mix.", 13, ui::muted);
     }
     void resized() override
     {
         auto area = getLocalBounds().reduced(20);
         settingsCard = area.removeFromLeft(std::min(416, area.getWidth() / 2)).withTrimmedRight(12);
-        outputCard = area.withHeight(208);
-        settingsViewport.setBounds(settingsCard.reduced(12, 0).withTrimmedTop(44).withTrimmedBottom(12));
-        auto controls = outputCard.reduced(14, 0).withTrimmedTop(48);
-        auto files = controls.removeFromTop(32);
-        drag.setBounds(files.removeFromRight(34));
-        reveal.setBounds(files.removeFromRight(34));
+        outputCard = area.removeFromTop(292);
+        area.removeFromTop(14);
+        savedCard = area.removeFromTop(204);
+        settingsViewport.setBounds(settingsCard.reduced(12, 0).withTrimmedTop(50).withTrimmedBottom(12));
+        auto files = savedCard.reduced(18, 0).withTrimmedTop(55).withHeight(36);
+        drag.setBounds(files.removeFromRight(40));
+        reveal.setBounds(files.removeFromRight(40));
         history.setBounds(files.withTrimmedRight(7));
-        controls.removeFromTop(8);
-        auto actions = controls.removeFromTop(44);
-        render.setBounds(actions.removeFromLeft(120));
-        selection.setBounds(actions.removeFromLeft(104));
-        stems.setBounds(actions.removeFromLeft(86));
-        folder.setBounds(actions.removeFromLeft(34));
-        preview.setBounds(actions.removeFromLeft(34));
-        cancel.setBounds(actions.removeFromLeft(34));
-        status.setBounds(controls.withTrimmedTop(48).withHeight(24));
+        comparison.setBounds(savedCard.reduced(14, 0).withTrimmedTop(97).withHeight(26));
+        verification.setBounds(savedCard.reduced(14, 0).withTrimmedTop(123).withHeight(26));
+        auto actions = outputCard.reduced(18, 0).withTrimmedTop(200).withHeight(38);
+        render.setBounds(actions.removeFromLeft(160));
+        actions.removeFromLeft(8);
+        selection.setBounds(actions.removeFromLeft(100));
+        actions.removeFromLeft(8);
+        stems.setBounds(actions.removeFromLeft(80));
+        actions.removeFromLeft(8);
+        folder.setBounds(actions.removeFromLeft(38));
+        preview.setBounds(actions.removeFromLeft(38));
+        cancel.setBounds(actions.removeFromLeft(38));
+        status.setBounds(outputCard.reduced(14, 0).withTrimmedTop(248).withHeight(30));
     }
 
   private:
     DesignerView &designer;
     juce::Viewport settingsViewport;
     juce::ComboBox history;
-    juce::Label status;
-    ui::TextActionButton render{"Render Design"}, selection{"Selection"}, stems{"Stems"};
+    juce::Label status, comparison, verification;
+    IconButton render{"Render design", ActionIcon::render, true};
+    ui::TextActionButton selection{"Selection"}, stems{"Stems"};
     IconButton folder{"Choose output folder", ActionIcon::folder};
     IconButton reveal{"Reveal in Finder", ActionIcon::open};
     IconButton preview{"Play design", ActionIcon::play};
     IconButton cancel{"Cancel render", ActionIcon::cancel};
     ui::FileDragButton drag{"Drag verified export"};
-    juce::Rectangle<int> settingsCard, outputCard;
+    juce::Rectangle<int> settingsCard, outputCard, savedCard;
+    juce::String stamp, comparisonKey, fingerprint;
+    bool verified = false;
+    SerialWorker checks;
+
+    void inspect(const DesignDocument &d, const DesignOutput *o)
+    {
+        auto key = d.id + "/" + juce::String(d.revision) + "/" + d.activeVariation + "/" + d.activeTake;
+        if (comparisonKey != key)
+        {
+            comparisonKey = key;
+            fingerprint = d.activeTake.isEmpty() ? renderFingerprint(d) : juce::String();
+        }
+        bool known = o && o->mixFingerprint.isNotEmpty();
+        bool match = known && o->mixFingerprint == fingerprint;
+        comparison.setColour(juce::Label::textColourId, known && !match ? ui::warning : ui::text);
+        comparison.setText(!o ? "Render the mix or select a saved export." :
+            !known ? "Saved file   /   Full mix comparison unavailable" :
+            match ? "Mix and export settings match" : "Different mix or settings. Render again for the current version.",
+            juce::dontSendNotification);
+        auto next = o ? receiptStamp(*o) : juce::String();
+        if (next == stamp && next.isNotEmpty()) return;
+        stamp = next;
+        verified = false;
+        verification.setColour(juce::Label::textColourId, ui::muted);
+        verification.setText(!o ? "" : next.isEmpty() ? "Missing file or incomplete receipt" : "Checking saved audio…",
+                             juce::dontSendNotification);
+        if (stamp.isEmpty()) return;
+        auto safe = juce::Component::SafePointer<DeliveryWorkspace>(this);
+        if (!checks.submit([safe, next, output = *o]
+        {
+            auto ok = verifyOutputReceipt(output, next);
+            juce::MessageManager::callAsync([safe, next, ok]
+            {
+                if (!safe || safe->stamp != next) return;
+                safe->verified = ok;
+                safe->verification.setColour(juce::Label::textColourId, ok ? ui::accent : ui::danger);
+                safe->verification.setText(ok ? "Verified against saved checksum" : "File changed or unreadable. Drag disabled.",
+                                           juce::dontSendNotification);
+            });
+        })) stamp.clear();
+    }
     juce::String signature, settingsContext;
 
     void resetSettings()
@@ -137,7 +218,8 @@ class DeliveryWorkspace final : public juce::Component, private juce::Timer
         history.setSelectedId(selected, juce::dontSendNotification);
         const bool available = selected > 0 && !outputFiles(d.outputs[(size_t)selected - 1]).isEmpty();
         reveal.setEnabled(available);
-        drag.setEnabled(available);
+        inspect(d, selected > 0 ? &d.outputs[(size_t)selected - 1] : nullptr);
+        drag.setEnabled(available && verified);
         const auto &mix = d.activeMix();
         const bool ready = !session.rendering && !session.transitionPending() && !session.takeBusy();
         render.setButtonText(d.activeTake.isEmpty() ? "Render Design" : "Render Take");

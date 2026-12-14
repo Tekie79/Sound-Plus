@@ -21,6 +21,10 @@ class WorkspaceCommands final : public juce::Component, private juce::ListBoxMod
         query.setTitle("Search commands");
         query.setTextToShowWhenEmpty("Search commands", muted);
         query.onTextChange = [this] { filter(); };
+        query.onEscapeKey = [this]
+        {
+            if (auto *box = findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
+        };
         query.onReturnKey = [this] { run(list.getSelectedRow()); };
         list.setRowHeight(31);
         filter();
@@ -40,6 +44,16 @@ class WorkspaceCommands final : public juce::Component, private juce::ListBoxMod
     }
     void focusSearch() { query.grabKeyboardFocus(); }
     void paint(juce::Graphics &g) override { g.fillAll(surface); }
+    void paintOverChildren(juce::Graphics &g) override
+    {
+        if (matches.empty())
+        {
+            g.setColour(muted);
+            g.setFont(juce::FontOptions(14.f));
+            g.drawFittedText("No commands found. Try “video”, “effects” or “piano roll”.",
+                             list.getBounds().reduced(16), juce::Justification::centred, 2);
+        }
+    }
     void resized() override
     {
         auto content = getLocalBounds().reduced(10);
@@ -74,9 +88,17 @@ class WorkspaceCommands final : public juce::Component, private juce::ListBoxMod
         matches.clear();
         const auto words = juce::StringArray::fromTokens(query.getText().trim(), " ", "");
         for (size_t i = 0; i < commands.size(); ++i)
+        {
+            auto terms = commands[i].name;
+            if (terms.startsWith("Picture:")) terms += " video movie sync";
+            if (terms.startsWith("Design:")) terms += " effects offline";
+            if (terms == "Deliver") terms += " export wav render";
+            if (terms.contains("Open sound")) terms += " add import audio";
             if (std::all_of(words.begin(), words.end(),
-                            [&](const auto &word) { return commands[i].name.containsIgnoreCase(word); }))
+                            [&](const auto &word) { return terms.containsIgnoreCase(word); }))
                 matches.push_back(i);
+        }
+        repaint();
         list.updateContent();
         list.selectRow(matches.empty() ? -1 : 0);
         query.move = [this](int direction)

@@ -329,7 +329,9 @@ DesignerView::DesignerView(const juce::File &catalog, AudioClient &client, juce:
     };
     inspect.onClick = [this]
     {
-        inspectorOpen = !inspectorOpen;
+        inspectorOpen = !showInspector();
+        if (inspectorOpen && browse.getToggleState() && getWidth() < 940 && onToggleBrowser)
+            onToggleBrowser();
         preferences.setValue("inspectorOpen", inspectorOpen);
         resized();
     };
@@ -1532,7 +1534,7 @@ void DesignerView::timerCallback()
 void DesignerView::paint(juce::Graphics &g)
 {
     g.fillAll(bg);
-    int side = inspectorOpen && !performMode ? 350 : 0;
+    int side = showInspector() ? 350 : 0;
     g.setColour(panel);
     if (side)
         g.fillRect(getWidth() - side, 94, side, getHeight() - 94);
@@ -1562,7 +1564,7 @@ void DesignerView::paint(juce::Graphics &g)
 }
 void DesignerView::resized()
 {
-    int side = inspectorOpen && !performMode ? 350 : 0, creative = getWidth() - side;
+    int side = showInspector() ? 350 : 0, creative = getWidth() - side;
     editWorkspace.setVisible(!shell);
     performWorkspace.setVisible(!shell);
     library.setVisible(!shell);
@@ -1651,15 +1653,15 @@ void DesignerView::resized()
             toolX += creative < 420 ? 4 : 8;
     }
     position.setBounds(toolX + 8, 98, creative - toolX - 20 >= 70 ? creative - toolX - 20 : 0, 28);
-    inspectorViewport.setVisible(inspectorOpen && !performMode);
-    inspect.setToggleState(inspectorOpen, juce::dontSendNotification);
-    inspect.setButtonText(inspectorOpen ? "Hide layer inspector" : "Show layer inspector");
+    inspectorViewport.setVisible(showInspector());
+    inspect.setToggleState(showInspector(), juce::dontSendNotification);
+    inspect.setButtonText(showInspector() ? "Hide layer inspector" : "Show layer inspector");
     inspector.setEnabled(!session.transitionPending());
     inspectorViewport.setBounds(getWidth() - 342, shell ? 135 : 100, 334, getHeight() - (shell ? 210 : 175));
     int tabX = getWidth() - 338, tabIndex = 0;
     for (auto *tab : {&controlsPage, &effectsPage, &routingPage})
     {
-        tab->setVisible(shell && inspectorOpen && !performMode);
+        tab->setVisible(shell && showInspector());
         tab->setBounds(tabX, 98, 106, 29);
         tab->setToggleState(inspectorPage == tabIndex++, juce::dontSendNotification);
         tabX += 108;
@@ -2119,6 +2121,33 @@ void DesignerView::variationPopup()
     };
     panel->setSize(376, y + 42);
     juce::CallOutBox::launchAsynchronously(std::move(panel), variationSettings.getBounds(), this);
+}
+void DesignerView::showEffects()
+{
+    inspectorOpen = true;
+    if (browse.getToggleState() && getWidth() < 940 && onToggleBrowser)
+        onToggleBrowser();
+    effectsPage.onClick();
+    resized();
+}
+void DesignerView::scoringClip(bool create)
+{
+    auto &d = session.document;
+    auto id = d.selectedMidiClip;
+    if (create)
+        session.edit("New instrument and MIDI clip", [&](auto &scene)
+        {
+            auto track = addTrack(scene.activeMix(), TrackKind::midiInstrument);
+            id = createMidiClip(scene, track, scene.playhead);
+        });
+    if (!findMidiClip(d.activeMix(), id))
+    {
+        session.message = "Select a MIDI clip or choose Tools → New MIDI instrument and piano roll";
+        repaint();
+        return;
+    }
+    mixerOpen = false;
+    tracks->onOpenMidi(id);
 }
 void DesignerView::projectToolsMenu()
 {

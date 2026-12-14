@@ -2263,11 +2263,14 @@ void DesignSession::startOutput(DesignDocument snapshot, bool copy, const juce::
     juce::Component::SafePointer<DesignSession> safe(this);
     auto resolve = services.resolve;
     auto post = services.post;
+    // Capture the editable mix before performance resolution and later edits. Hash it on the render worker.
+    auto original = kind == "design-render" ? std::make_shared<DesignDocument>(document) : nullptr;
     renderWorker = std::thread(
-        [this, safe, token, snapshot = std::move(snapshot), copy, folder, kind, stems, resolve, post]() mutable
+        [this, safe, token, snapshot = std::move(snapshot), copy, folder, kind, stems, resolve, post, original]() mutable
         {
             try
             {
+                auto fingerprint = original ? renderFingerprint(*original) : juce::String();
                 resolve(snapshot);
                 std::vector<DesignOutput> outputs;
                 auto cancelled = [&] { return quitting || renderCancelled; };
@@ -2285,6 +2288,7 @@ void DesignSession::startOutput(DesignDocument snapshot, bool copy, const juce::
                 {
                     auto output = renderDesign(snapshot, folder, snapshot.renderSettings, cancelled, progress);
                     output.kind = kind;
+                    output.mixFingerprint = fingerprint;
                     outputs.push_back(std::move(output));
                 }
                 post(

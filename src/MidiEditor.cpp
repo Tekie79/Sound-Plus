@@ -11,9 +11,11 @@ MidiEditor::MidiEditor(DesignSession &s, juce::File r) : session(s), registry(st
     setTitle("Piano roll");
     for (auto *c :
          std::initializer_list<juce::Component *>{&title, &tool, &snap, &controller, &strength, &close,
-                                                  &settings, &quantizeButton, &zoomIn, &zoomOut})
+                                                  &settings, &actions, &quantizeButton, &zoomIn, &zoomOut})
         addAndMakeVisible(c);
-    title.setFont(juce::FontOptions(11.f));
+    title.setFont(juce::FontOptions(12.f, juce::Font::bold));
+    actions.setTooltip("Select, transpose, build chords, set note lengths or dynamics");
+    actions.onClick = [this] { noteMenu(); };
     title.setColour(juce::Label::textColourId, ui::muted);
     tool.addItemList({"Select", "Draw", "Erase"}, 1);
     tool.setSelectedId(1);
@@ -95,12 +97,82 @@ void MidiEditor::refresh()
     }
     auto *c = model();
     setEnabled(c != nullptr && !session.inputBusy() && !session.takeBusy() && !session.midiBusy());
-    title.setText(c ? c->name : "Piano roll", juce::dontSendNotification);
+
     if (c)
         std::erase_if(
             selected, [&](const auto &id)
             { return std::none_of(c->notes.begin(), c->notes.end(), [&](auto &n) { return n.id == id; }); });
+    selectionSummary();
     repaint();
+}
+void MidiEditor::selectionSummary()
+{
+    auto *c = model();
+    if (!c) return title.setText("Piano roll", juce::dontSendNotification);
+    int lo = 128, hi = -1;
+    for (auto &n : c->notes)
+        if (selected.contains(n.id))
+        {
+            lo = std::min(lo, n.pitch);
+            hi = std::max(hi, n.pitch);
+        }
+    auto name = [](int p) { return juce::MidiMessage::getMidiNoteName(p, true, true, 4); };
+    auto label = hi < 0 ? c->name + "   /   " + juce::String((int)c->notes.size()) + " notes" :
+        juce::String((int)selected.size()) + " selected   /   " + name(lo) +
+        (hi == lo ? juce::String() : " – " + name(hi));
+    title.setText(label, juce::dontSendNotification);
+    title.setTooltip(label);
+}
+void MidiEditor::noteMenu()
+{
+    auto *c = model();
+    if (!c) return;
+    juce::PopupMenu menu;
+    bool has = !selected.empty();
+    menu.addItem(1, "Select all notes", !c->notes.empty());
+    menu.addSectionHeader("Pitch and harmony");
+    menu.addItem(2, "Octave higher", has);
+    menu.addItem(3, "Octave lower", has);
+    menu.addItem(4, "Build major triad", has);
+    menu.addItem(5, "Build minor triad", has);
+    menu.addSectionHeader("Length and velocity");
+    menu.addItem(6, "Fit length to " + snap.getText(), has && quantum() > 1);
+    menu.addItem(7, "Soft   /   52", has);
+    menu.addItem(8, "Medium   /   88", has);
+    menu.addItem(9, "Accent   /   116", has);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&actions),
+        [safe = juce::Component::SafePointer<MidiEditor>(this), id = clip, ids = selected,
+         token = session.beginDialog(), q = quantum()](int n)
+        {
+            if (!n || !safe || !safe->isEnabled() || !safe->session.accepts(token) ||
+                id != safe->clip || !safe->model() || ids != safe->selected)
+                return;
+            if (n == 1)
+            {
+                for (auto &note : safe->model()->notes) safe->selected.insert(note.id);
+                safe->selectionSummary();
+                safe->repaint();
+            }
+            else if (n <= 3)
+            {
+                safe->transpose(n == 2 ? 12 : -12);
+                safe->lowest += n == 2 ? 12 : -12;
+                safe->resized();
+                safe->repaint();
+            }
+            else
+            {
+                auto action = n == 4 ? NoteAction::major : n == 5 ? NoteAction::minor :
+                              n == 6 ? NoteAction::gridLength : NoteAction::velocity;
+                auto value = n == 6 ? q : n == 7 ? 52 : n == 8 ? 88 : 116;
+                size_t others = 0;
+                for (const auto &other : safe->session.document.activeMix().midiClips)
+                    if (other.id != id) others += other.notes.size() + other.controls.size();
+                safe->mutate(n < 6 ? "Build chord" : n == 6 ? "Fit note lengths" : "Set velocity",
+                    [&](auto &target) { shapeMidiNotes(target, ids, action, value, others); });
+            }
+            safe->grabKeyboardFocus();
+        });
 }
 int64_t MidiEditor::quantum() const
 {
@@ -148,7 +220,8 @@ void MidiEditor::resized()
     settings.setBounds(w - 2 * slot - 6, 3, slot, 26);
     zoomOut.setBounds(w - 3 * slot - 8, 3, slot, 26);
     zoomIn.setBounds(w - 4 * slot - 10, 3, slot, 26);
-    title.setBounds(4, 3, std::max(0, w - 4 * slot - 20), 24);
+    actions.setBounds(4, 3, 78, 26);
+    title.setBounds(85, 3, std::max(0, w - 4 * slot - 99), 24);
     tool.setBounds(4, 33, 65, 24);
     snap.setBounds(73, 33, 64, 24);
     quantizeButton.setBounds(139, 33, 24, 24);
@@ -163,6 +236,10 @@ void MidiEditor::resized()
 void MidiEditor::paint(juce::Graphics &g)
 {
     g.fillAll(ui::surface);
+    g.setColour(ui::background);
+    g.fillRoundedRectangle(grid.getUnion(velocities), 4);
+    g.setColour(ui::accent.withAlpha(.16f));
+    g.fillRect(0, 0, getWidth(), 2);
     g.setColour(ui::line);
     g.drawHorizontalLine(0, 0, (float)getWidth());
     g.setFont(juce::FontOptions(9.f));
@@ -201,6 +278,12 @@ void MidiEditor::paint(juce::Graphics &g)
         bool sel = selected.contains(n.id);
         g.setColour(sel ? ui::accent : ui::accent.withAlpha(.45f));
         g.fillRoundedRectangle(r, 2);
+        if (r.getWidth() >= 28 && r.getHeight() > 8)
+        {
+            g.setColour(ui::contrastingInk());
+            g.drawText(juce::MidiMessage::getMidiNoteName(n.pitch, true, true, 4),
+                       r.reduced(3, 0), juce::Justification::centredLeft);
+        }
         if (sel)
         {
             g.setColour(ui::text);
@@ -248,6 +331,7 @@ void MidiEditor::drawNote(int64_t at, int p, int velocity)
     n.velocity = std::clamp(velocity, 1, 127);
     mutate("Draw MIDI note", [&](auto &c) { c.notes.push_back(n); });
     selected = {n.id};
+    selectionSummary();
 }
 void MidiEditor::eraseNotes()
 {
@@ -255,6 +339,7 @@ void MidiEditor::eraseNotes()
     mutate("Delete MIDI notes",
            [&](auto &c) { std::erase_if(c.notes, [&](auto &n) { return ids.contains(n.id); }); });
     selected.clear();
+    selectionSummary();
 }
 void MidiEditor::quantize()
 {
@@ -348,6 +433,7 @@ void MidiEditor::mouseDown(const juce::MouseEvent &e)
         if (!e.mods.isShiftDown() && !selected.contains(it->id))
             selected.clear();
         selected.insert(it->id);
+        selectionSummary();
         if (tool.getSelectedId() == 3 || e.mods.isAltDown())
         {
             eraseNotes();
@@ -369,6 +455,7 @@ void MidiEditor::mouseDown(const juce::MouseEvent &e)
         return;
     }
     selected.clear();
+    selectionSummary();
     repaint();
 }
 void MidiEditor::mouseDrag(const juce::MouseEvent &e)
@@ -453,6 +540,7 @@ bool MidiEditor::keyPressed(const juce::KeyPress &k)
             if (auto *c = model())
                 for (auto &n : c->notes)
                     selected.insert(n.id);
+            selectionSummary();
             repaint();
             return true;
         }

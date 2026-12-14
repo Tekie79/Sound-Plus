@@ -66,6 +66,9 @@ void moveMidiClip(DesignDocument &, const juce::String &, const juce::String &tr
 void trimMidiClip(DesignDocument &, const juce::String &, int64_t firstFrame, int64_t lastFrame);
 void splitMidiClip(DesignDocument &, const juce::String &, int64_t frame);
 void quantizeMidiNotes(MidiClip &, const std::set<juce::String> &, int64_t grid, double strength);
+enum class NoteAction { major, minor, velocity, gridLength };
+bool shapeMidiNotes(MidiClip &, const std::set<juce::String> &, NoteAction, int64_t value = 0,
+                    size_t otherEvents = 0);
 void transposeMidiNotes(MidiClip &, const std::set<juce::String> &, int semitones);
 void velocityMidiNotes(MidiClip &, const std::set<juce::String> &, int delta);
 uint64_t midiIdentity(const juce::String &);

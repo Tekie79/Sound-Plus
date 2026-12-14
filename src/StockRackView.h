@@ -141,6 +141,12 @@ class StockRackView final : public juce::Component
             juce::PopupMenu menu;
             auto *fx = rack(target);
             bool canStock = fx && fx->size() < 8;
+            menu.addSectionHeader(heading.getText());
+            menu.addItem(1001, "Thin walls   /   Muffled", canStock);
+            menu.addItem(1002, "Radio   /   Narrow band", canStock);
+            menu.addItem(1003, "Small room   /   Early reflections", canStock);
+            menu.addItem(1004, "Canyon   /   Distant echo", canStock);
+            menu.addSectionHeader("All effects");
             menu.addItem(1, "Gain", canStock);
             menu.addItem(2, "Filter", canStock);
             menu.addItem(3, "Delay", canStock);
@@ -162,7 +168,9 @@ class StockRackView final : public juce::Component
                 juce::PopupMenu::Options().withTargetComponent(add),
                 [safe, target](int choice)
                 {
-                    if (safe && choice == 5 && safe->external && safe->rack(target))
+                    if (safe && choice >= 1001 && choice <= 1004)
+                        safe->append(target, choice == 1004 ? "delay" : choice == 1003 ? "reverb" : "filter", choice);
+                    else if (safe && choice == 5 && safe->external && safe->rack(target))
                         safe->external->chooseEffectFor(
                             {target.document, target.variation, target.layer, target.generation},
                             safe->add.getScreenBounds());
@@ -343,9 +351,13 @@ class StockRackView final : public juce::Component
                              fn(*fx);
                      });
     }
-    void append(const Owner &target, const juce::String &type)
+    void append(const Owner &target, const juce::String &type, int preset = 0)
     {
         auto fresh = makeStockEffect(type);
+        if (preset == 1001) fresh.parameters = {45, 920, 0, 0};
+        if (preset == 1002) fresh.parameters = {320, 3300, 0, 0};
+        if (preset == 1003) fresh.parameters = {.24, .67, .16, .85};
+        if (preset == 1004) fresh.parameters = {370, .38, .23, 0};
         bool added = false;
         change(target, "Add stock insert",
                [&](auto &fx)
@@ -390,10 +402,12 @@ class StockRackView final : public juce::Component
         if (!isMaster)
             for (auto &l : session.document.activeMix().layers)
                 if (l.id == owner.layer)
-                    name = l.name;
+                    name = "Clip   /   " + l.name;
         if (auto *t = findTrack(session.document.activeMix(), owner.layer))
-            name = t->name;
+            name = (t->kind == TrackKind::groupBus ? "Group   /   " : "Track   /   ") + t->name;
         heading.setText(name, juce::dontSendNotification);
+        heading.setTooltip(name);
+        add.setTooltip("Add an effect to " + name);
         if (external)
             external->refresh();
         auto *hosted = external ? external->currentRack() : nullptr;

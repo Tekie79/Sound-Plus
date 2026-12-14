@@ -623,6 +623,52 @@ void quantizeMidiNotes(MidiClip &c, const std::set<juce::String> &ids, int64_t g
             n.tick = std::max<int64_t>(0, n.tick + (int64_t)std::llround((target - n.tick) * strength));
         }
 }
+bool shapeMidiNotes(MidiClip &c, const std::set<juce::String> &ids, NoteAction action, int64_t value,
+                    size_t otherEvents)
+{
+    if (ids.empty())
+        return false;
+    const auto end = c.loopLength > 0 ? c.loopLength : c.offset + c.length;
+    std::set<std::tuple<int64_t, int, int>> voices;
+    for (const auto &n : c.notes)
+        voices.emplace(n.tick, n.channel, n.pitch);
+    std::vector<MidiNote> additions;
+    bool changed = false;
+    for (auto &n : c.notes)
+    {
+        if (!ids.contains(n.id))
+            continue;
+        if (action == NoteAction::velocity)
+        {
+            auto velocity = (int)std::clamp<int64_t>(value, 1, 127);
+            changed |= n.velocity != velocity;
+            n.velocity = velocity;
+        }
+        else if (n.tick < end && action == NoteAction::gridLength)
+        {
+            auto length = std::clamp<int64_t>(value, 1, end - n.tick);
+            changed |= n.duration != length;
+            n.duration = length;
+        }
+        else if (n.tick < end)
+            for (int step : {action == NoteAction::major ? 4 : 3, 7})
+            {
+                int pitch = n.pitch + step;
+                if (pitch > 127 || !voices.emplace(n.tick, n.channel, pitch).second)
+                    continue;
+                if (otherEvents + c.controls.size() + c.notes.size() + additions.size() >= 8192)
+                    throw std::runtime_error("MIDI event limit reached. Select fewer notes.");
+                auto voice = n;
+                voice.id = juce::Uuid().toString();
+                voice.tie.clear();
+                voice.pitch = pitch;
+                voice.duration = std::min(n.duration, end - n.tick);
+                additions.push_back(std::move(voice));
+            }
+    }
+    c.notes.insert(c.notes.end(), additions.begin(), additions.end());
+    return changed || !additions.empty();
+}
 void transposeMidiNotes(MidiClip &c, const std::set<juce::String> &ids, int semitones)
 {
     for (auto &n : c.notes)

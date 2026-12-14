@@ -25,6 +25,8 @@ class PerformView final : public juce::Component, public juce::DragAndDropTarget
     void benchmarkControls(int phase, double value);
     static constexpr int defaultMacroWidth = ui::workspace::sidebarWidth, minimumBlendWidth = 360;
 
+    void quickBlend();
+
   private:
     friend struct PerformanceViewTestAccess;
     friend struct MultiPadTestAccess;

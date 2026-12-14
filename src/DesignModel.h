@@ -511,6 +511,7 @@ struct DesignOutput
     juce::String tailPolicy;
     juce::var sourceProvenance, pluginProvenance;
     juce::var channelProvenance, files;
+    juce::String mixFingerprint; // Optional comparison for complete design renders.
     int outputSetVersion = 0; // Metadata contract; independent of legacy/new DSP.
 };
 struct DesignMarker
@@ -625,6 +626,7 @@ DesignDocument loadDesign(const juce::File &);
 std::vector<DesignVariation> generateVariations(const DesignDocument &, uint64_t seed);
 Asset inspectDesignSource(const juce::File &);
 void resolveDesignSources(DesignDocument &, const juce::File &catalog);
+juce::String renderFingerprint(const DesignDocument &);
 juce::var designMixToJson(const DesignMix &, bool legacyInserts = false);
 DesignMix designMixFromJson(const juce::var &);
 PerformControls performControls(const PerformanceState &);

@@ -56,6 +56,9 @@ class MidiEditor final : public juce::Component
         }
     } look;
     juce::Label title;
+    IconButton actions{"Notes", ActionIcon::layers, true};
+    void noteMenu();
+    void selectionSummary();
     juce::ComboBox tool, snap, controller;
     juce::Slider strength;
     IconButton close{"Close piano roll", ActionIcon::cancel}, settings{"Instrument", ActionIcon::settings},

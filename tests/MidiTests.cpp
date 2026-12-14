@@ -140,6 +140,33 @@ void runMidiTests(const juce::File &base)
     check(d.selectedMidiClip != right && sp::findMidiClip(d.original, d.selectedMidiClip)->notes[0].id != old,
           "Duplicate MIDI clips have independent stable note identities");
     auto *edited = sp::findMidiClip(d.original, d.selectedMidiClip);
+    {
+        sp::MidiClip chord;
+        sp::MidiNote rootNote;
+        rootNote.channel = 9;
+        rootNote.tick = chord.length - 120;
+        chord.notes.push_back(rootNote);
+        chord.controls.emplace_back();
+        auto ids = std::set<juce::String>{rootNote.id};
+        check(sp::shapeMidiNotes(chord, ids, sp::NoteAction::minor) && chord.notes.size() == 3 &&
+              chord.notes[1].pitch == 63 && chord.notes[2].pitch == 67 && chord.notes[1].channel == 9 &&
+              chord.notes[1].duration == 120 && chord.notes[1].id != chord.notes[2].id,
+              "Minor triad respects channel, note IDs and clip end");
+        check(!sp::shapeMidiNotes(chord, ids, sp::NoteAction::minor) &&
+              sp::shapeMidiNotes(chord, ids, sp::NoteAction::major) && chord.notes.size() == 4,
+              "Repeated chords add only missing pitches");
+        sp::shapeMidiNotes(chord, ids, sp::NoteAction::velocity, 200);
+        sp::shapeMidiNotes(chord, ids, sp::NoteAction::gridLength, 240);
+        check(chord.controls.size() == 1 && chord.notes[0].velocity == 127 &&
+              chord.notes[1].velocity == 100 && chord.notes[0].duration == 120, "Batch note scope");
+        chord.notes[0].pitch = 126;
+        check(!sp::shapeMidiNotes(chord, ids, sp::NoteAction::major), "No out-of-range voices");
+        chord.notes[0].pitch = 30;
+        bool refused = false;
+        try { sp::shapeMidiNotes(chord, ids, sp::NoteAction::major, 0, 8186); }
+        catch (const std::exception &) { refused = true; }
+        check(refused && chord.notes.size() == 4, "Chord budget refusal is atomic");
+    }
     auto prior = edited->notes[0].tick;
     sp::quantizeMidiNotes(*edited, {}, sp::midiPpq / 4, .5);
     check(edited->notes[0].tick != prior, "Adjustable-strength quantize edits actual note ticks");

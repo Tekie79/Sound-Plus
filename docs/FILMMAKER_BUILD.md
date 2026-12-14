@@ -7,8 +7,8 @@
 		✓  Plan        Create branch and detailed requirements
 		✓  Picture     Fix cues, timing and project handoff
 		✓  Library     Redesign first use, search and audition
-		◉  Studio      Unify the UI and improve creative tools
-		○  Verify      Build, test and inspect native workflows
+		✓  Studio      Unify the UI and improve creative tools
+		◉  Verify      Build, test and inspect native workflows
 		○  Publish     Commit, push and verify the new branch
 ```
 
@@ -23,3 +23,5 @@
 - Picture and package changes built. CTest passed 4/4 with picture_reference, resolve_link, multitrack_automation and project_package. Covered 49,920 and 97,920 sample positions, repeated detections, distinct event kinds, package rights, changed and corrupt movie data. Native ruler inspection remains in verification.
 
 - Library startup, folder drop, quick filters, duration parsing, waveform scaling and shared Midnight styling built. Passed 6/6 focused tests for search and characterization, themes, catalog metadata, collections, waveform previews and similarity integrity.
+
+- Studio tools and delivery built. Initial Studio subset 13/14. performance_state caught edge pixels from the XY glow. Inset the highlight and corrected the take readout to use captured output frames and rate. Both performance_state and post_audit_improvements passed after correction. Early compile errors in clip lookup and the delivery button declaration were fixed before testing.

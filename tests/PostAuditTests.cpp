@@ -3,6 +3,7 @@
 #include "CacheQuota.h"
 #include "CueSheet.h"
 #include "DesignAudio.h"
+#include "OutputVerification.h"
 #include "DesignModel.h"
 #include "SourcePools.h"
 #include "Theme.h"
@@ -70,9 +71,32 @@ void runPostAuditTests(const juce::File &base)
     auto root = base.getChildFile(juce::Uuid().toString());
     check(root.createDirectory().wasOk(), "Create isolated test folder");
 
-    // P3 themes: Midnight is byte-identical to the original Dark palette; every theme is legible.
+    {
+        DesignOutput o;
+        auto saved = root.getChildFile("receipt.wav");
+        saved.replaceWithText("immutable output");
+        o.path = saved.getFullPathName();
+        o.sha256 = juce::SHA256(saved).toHexString();
+        auto stamp = receiptStamp(o);
+        check(verifyOutputReceipt(o, stamp), "Saved bytes match receipt");
+        saved.replaceWithText("different output");
+        check(!verifyOutputReceipt(o, stamp) && !verifyOutputReceipt(o, receiptStamp(o)),
+              "Changed bytes fail verification even after refreshing the stamp");
+        DesignDocument scene;
+        auto fingerprint = renderFingerprint(scene);
+        scene.name = "Scene 4";
+        scene.playhead = 1200;
+        scene.revision++;
+        check(renderFingerprint(scene) == fingerprint, "Renaming and seeking keep current mix identity");
+        scene.activeMix().masterDb = -3;
+        check(renderFingerprint(scene) != fingerprint, "Mix gain affects output comparison");
+        scene.activeMix().masterDb = 0;
+        scene.renderSettings.tailSeconds = 0;
+        check(renderFingerprint(scene) != fingerprint, "Tail affects output comparison");
+    }
+    // Every theme is legible and the live colour map has no aliases.
     check(ui::themes[0].base == ui::darkPalette && ui::themes[1].base == ui::lightPalette,
-          "Midnight/Daylight keep the original Dark/Light base palettes");
+          "Midnight and Daylight use the shared Dark and Light palettes");
     for (size_t t = 0; t < ui::themes.size(); ++t)
     {
         const auto &theme = ui::themes[t];

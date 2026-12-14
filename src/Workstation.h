@@ -241,7 +241,7 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         for (auto scope:choices) menu.addItem((int)scope,sp::transferScopeName(scope),availableForTransfer(workspace,scope));
         menu.addSeparator(); menu.addItem(100,"Transform history");
         juce::Component::SafePointer<Workstation> safe(this);
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&shell.transform),[safe,from=workspace](int choice)
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&shell.generate),[safe,from=workspace](int choice)
         {
             if(!safe || !choice || safe->workspace!=from) return;
             if(choice==100) {safe->transformPanel();return;}
@@ -312,7 +312,7 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
     {
         sp::ui::TextActionButton library{"Library", true}, edit{"Edit", true}, perform{"Perform", true},
             deliver{"Deliver", true};
-        sp::ui::TextActionButton generate{"Generate SFX"}, transform{"Transform"};
+        sp::ui::TextActionButton generate{"Create"}, transform{"Picture"}, tools{"Tools"};
         sp::IconButton search{"Search commands", sp::ActionIcon::similar};
         sp::IconButton settings{"Settings", sp::ActionIcon::settings};
         sp::IconButton save{"Save design", sp::ActionIcon::save};
@@ -330,7 +330,12 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
                 addAndMakeVisible(*tab);
             for (auto *button : {&save, &search, &settings})
                 addAndMakeVisible(*button);
-            addAndMakeVisible(generate); addAndMakeVisible(transform);
+            addAndMakeVisible(generate);
+            addAndMakeVisible(transform);
+            addAndMakeVisible(tools);
+            generate.setTooltip("Generate sound effects or transform audio");
+            transform.setTooltip("Video, cut detection, cues and Resolve");
+            tools.setTooltip("Edit clips, add tracks, build instruments and apply effects");
             addChildComponent(transfer);
             addChildComponent(resolveTransfer);
             resolveTransfer.setIconSize(24.f);
@@ -345,17 +350,18 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         void resized() override
         {
             auto row = getLocalBounds().reduced(12, 6);
-            generate.setBounds(105, 6, 104, row.getHeight());
-            transform.setBounds(209,6,84,row.getHeight());
+            generate.setBounds(115, 6, 62, row.getHeight());
+            transform.setBounds(181, 6, 66, row.getHeight());
+            tools.setBounds(251, 6, 56, row.getHeight());
             auto tools = row.removeFromRight(106);
             save.setBounds(tools.removeFromLeft(34));
             search.setBounds(tools.removeFromLeft(34));
             settings.setBounds(tools.removeFromLeft(34));
-            auto nav = row.withSizeKeepingCentre(296, row.getHeight());
+            auto nav = getLocalBounds().withSizeKeepingCentre(332, row.getHeight());
             const auto statusStart = nav.getRight() + 8;
             for (auto *tab : tabs)
             {
-                tab->setBounds(nav.removeFromLeft(70));
+                tab->setBounds(nav.removeFromLeft(79));
                 nav.removeFromLeft(4);
             }
             auto send = row.removeFromRight(106);
@@ -368,11 +374,17 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         void paint(juce::Graphics &g) override
         {
             g.fillAll(sp::ui::surface);
+            g.setColour(sp::ui::accent);
+            for (int i = 0; i < 5; ++i)
+            {
+                float h = std::array<float, 5>{7, 16, 24, 12, 6}[(size_t)i];
+                g.fillRoundedRectangle(12.f + i * 4, (getHeight() - h) * .5f, 2.6f, h, 1.3f);
+            }
             g.setColour(sp::ui::line);
             g.drawHorizontalLine(getHeight() - 1, 0, (float)getWidth());
             g.setColour(sp::ui::text);
             g.setFont(juce::FontOptions(15.f, juce::Font::bold));
-            g.drawText("SoundPlus", 16, 0, 140, getHeight(), juce::Justification::centredLeft);
+            g.drawText("SoundPlus", 36, 0, 78, getHeight(), juce::Justification::centredLeft);
         }
     } shell;
 
@@ -381,8 +393,9 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         for (int i = 0; i < (int)shell.tabs.size(); ++i)
             shell.tabs[(size_t)i]->onClick = [this, i] { chooseWorkspace((Workspace)i); };
         shell.settings.onClick = [this] { showSettings(); };
-        shell.transform.onClick = [this]{chooseTransform();};
-        shell.generate.onClick = [this]{ openGenerator(); };
+        shell.transform.onClick = [this] { actionMenu(shell.transform, "Picture"); };
+        shell.generate.onClick = [this] { actionMenu(shell.generate, "Create"); };
+        shell.tools.onClick = [this] { actionMenu(shell.tools, "Tools"); };
         shell.search.onClick = [this] { showCommands(); };
         shell.save.onClick = [this] { designer.saveFromShell(); };
         shell.transfer.onClick = [this] { runQuickTransfer(workspace, sp::TransferAction::drag); };
@@ -418,8 +431,7 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         preferences.setValue("workspace", index);
         preferences.setValue("designerActive", workspace != Workspace::library);
         const bool designing = workspace == Workspace::edit || workspace == Workspace::perform;
-        shell.transform.setVisible(workspace != Workspace::deliver);
-        shell.generate.setVisible(workspace != Workspace::deliver);
+
         shell.transfer.setVisible(designing);
         shell.resolveTransfer.setVisible(designing);
         shell.transferOptions.setVisible(designing);
@@ -743,7 +755,33 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         // Keep the legacy key current so an older build reopens with the nearest appearance.
         preferences.setValue("lightAppearance", lightAppearance);
     }
-    void showCommands()
+    void moveToCue(int64_t frame, int nudge)
+    {
+        chooseWorkspace(Workspace::edit);
+        auto &s = designer.session;
+        auto &d = s.document;
+        auto *clip = s.selectedLayer();
+        if (!clip || (nudge && !d.picture))
+        {
+            s.message = !clip ? "Select an audio clip first" : "Open a video to nudge by picture frames";
+            return designer.repaint();
+        }
+        int64_t delta = frame - sp::layerSyncFrame(*clip, d.sampleRate);
+        if (nudge)
+            delta = nudge * (sp::pictureFrameToSample(*d.picture, 1, (int64_t)d.sampleRate) -
+                             d.picture->offsetSample);
+        if (clip->placement + delta < 0)
+        {
+            s.message = "This sync point would place the clip before zero";
+            return designer.repaint();
+        }
+        if (delta != 0)
+            s.edit(nudge ? "Nudge clip" : "Place sync on cue", [delta, id = clip->id](auto &doc)
+            {
+                if (auto *layer = sp::findClip(doc.activeMix(), id)) layer->placement += delta;
+            });
+    }
+    std::vector<sp::ui::WorkspaceCommands::Command> commandActions()
     {
         using Command = sp::ui::WorkspaceCommands::Command;
         juce::Component::SafePointer<Workstation> safe(this);
@@ -759,6 +797,42 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         commands.push_back({"Settings", [safe] { if (safe) safe->showSettings(); }});
         commands.push_back({juce::String::fromUTF8("Restore catalog backup…"), [safe] { if (safe) safe->chooseCatalogBackup(); }});
         commands.push_back({juce::String::fromUTF8("Import CUE markers…"), [safe] { if (safe) safe->importCue(); }});
+        commands.push_back({"Tools: Open sound…", [safe] { if (safe) safe->library.onOpenSound(); }});
+        auto editAction = [&](const juce::String &name, auto fn)
+        {
+            commands.push_back({"Tools: " + name, [safe, fn]
+            {
+                if (safe) { safe->chooseWorkspace(Workspace::edit); fn(safe->designer); }
+            }});
+        };
+        editAction("New audio track", [](auto &v) { v.newAudioTrack(); });
+        editAction("New MIDI instrument and piano roll", [](auto &v) { v.scoringClip(true); });
+        editAction("Open selected MIDI piano roll", [](auto &v) { v.scoringClip(false); });
+        editAction("Effects and plug-ins", [](auto &v) { v.showEffects(); });
+        editAction("Split at playhead", [](auto &v) { v.splitAtPlayhead(); });
+        editAction("Duplicate selection", [](auto &v) { v.duplicateSelection(); });
+        editAction("Reverse selected audio clip", [](auto &v)
+        {
+            if (!v.session.selectedLayer()) { v.session.message = "Select an audio clip first"; v.repaint(); return; }
+            v.session.edit("Reverse clip", [](auto &doc)
+            {
+                if (auto *clip = sp::findClip(doc.activeMix(), doc.selectedLayer)) clip->reverse = !clip->reverse;
+            });
+        });
+        commands.push_back({"Tools: Blend two free clips on empty pad", [safe]
+        {
+            if (safe) { safe->chooseWorkspace(Workspace::perform); safe->designer.quickBlend(); }
+        }});
+        for (int dir : {-1, 1})
+        {
+            commands.push_back({dir < 0 ? "Tools: Move clip earlier one frame" : "Tools: Move clip later one frame",
+                                [safe, dir] { if (safe) safe->moveToCue(0, dir); }});
+            commands.push_back({dir < 0 ? "Picture: Previous cue or marker" : "Picture: Next cue or marker",
+                [safe, dir]
+                {
+                    if (safe) { safe->chooseWorkspace(Workspace::edit); safe->designer.session.navigateMarker(dir); }
+                }});
+        }
         // M10 Resolve link commands.
         auto report = [safe](const juce::String &message, bool)
         {
@@ -875,6 +949,66 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         for (int frames : {1, -1})
             commands.push_back({frames > 0 ? "Picture: Slip picture later 1 frame" : "Picture: Slip picture earlier 1 frame",
                 [safe, report, frames] { if (safe) safe->picture->nudge(frames, report); }});
+        return commands;
+    }
+    void actionMenu(juce::Component &anchor, const juce::String &section)
+    {
+        juce::PopupMenu menu, secondary, cues, proposals;
+        for (auto &cmd : commandActions())
+        {
+            if (cmd.name.startsWith(section + ": "))
+                menu.addItem(cmd.name.fromFirstOccurrenceOf(": ", false, false), cmd.run);
+            else if (section == "Create" && (cmd.name == "Generate SFX" || cmd.name == "Transform Audio"))
+                menu.addItem(cmd.name, cmd.run);
+            else if ((section == "Picture" && cmd.name.startsWith("Resolve: ")) ||
+                     (section == "Tools" && cmd.name.startsWith("Design: ")))
+                secondary.addItem(cmd.name.fromFirstOccurrenceOf(": ", false, false), cmd.run);
+        }
+        if (section == "Picture")
+        {
+            auto &s = designer.session;
+            auto generation = s.documentGeneration();
+            juce::Component::SafePointer<Workstation> safe(this);
+            auto label = [&](const auto &name, int64_t sample)
+            { return name + "    /    " + juce::String(sample / s.document.sampleRate, 3) + " s"; };
+            for (const auto &spot : s.document.spots)
+                if (!spot.removedInResolve)
+                    cues.addItem(label(spot.name, spot.frame), [safe, generation, spot, clip = s.document.selectedLayer]
+                    {
+                        if (!safe) return;
+                        auto &current = safe->designer.session;
+                        if (current.documentGeneration() == generation && current.document.selectedLayer == clip &&
+                            std::find(current.document.spots.begin(), current.document.spots.end(), spot) != current.document.spots.end())
+                            safe->moveToCue(spot.frame, 0);
+                    });
+            for (auto &cue : s.spotProposals)
+                proposals.addItem(label(cue.kind, cue.frame), [safe, generation, cue]
+                {
+                    if (!safe) return;
+                    auto &session = safe->designer.session;
+                    auto &list = session.spotProposals;
+                    auto i = std::find(list.begin(), list.end(), cue);
+                    if (generation != session.documentGeneration() || i == list.end()) return;
+                    safe->picture->acceptProposals([safe](auto msg, bool)
+                    {
+                        if (safe) { safe->designer.session.message = msg; safe->designer.repaint(); }
+                    }, (int)std::distance(list.begin(), i));
+                });
+            menu.addSeparator();
+            menu.addSubMenu("Accept a single cue", proposals, !s.spotProposals.empty());
+            menu.addSubMenu("Place clip sync on cue", cues, s.selectedLayer() != nullptr);
+            menu.addSubMenu("Resolve", secondary);
+        }
+        if (section == "Tools")
+        {
+            menu.addSeparator();
+            menu.addSubMenu("Print effects to new clips", secondary);
+        }
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&anchor));
+    }
+    void showCommands()
+    {
+        auto commands = commandActions();
         auto panel = std::make_unique<sp::ui::WorkspaceCommands>(std::move(commands), getCurrentlyFocusedComponent());
         auto *focus = panel.get();
         juce::CallOutBox::launchAsynchronously(std::move(panel), shell.getLocalArea(&shell.search, shell.search.getLocalBounds()), this);

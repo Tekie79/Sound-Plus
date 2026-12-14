@@ -141,8 +141,20 @@ void PerformView::Pad::paint(juce::Graphics &g)
     auto &s = owner.viewState();
     g.setColour(ui::background);
     g.fillRoundedRectangle(b, 12);
-    g.setColour(ui::line);
+    const auto cursor = travel.getRelativePoint((float)std::clamp(s.x, 0., 1.), (float)std::clamp(s.y, 0., 1.));
+    const auto active = s.blendEnabled ? ui::accent : ui::muted;
+    g.setGradientFill(juce::ColourGradient(active.withAlpha(.19f), cursor.x, cursor.y,
+        active.withAlpha(0.f), cursor.x + std::max(24.f, b.getWidth() * .68f), cursor.y, true));
+    g.fillRoundedRectangle(b.reduced(2.f), 10);
+    g.setColour(active.withAlpha(.32f));
     g.drawRoundedRectangle(b, 12, 1);
+    for (int i = 1; i < 16; ++i)
+        for (int j = 1; j < 16; ++j)
+        {
+            auto dot = travel.getRelativePoint(i / 16.f, j / 16.f);
+            g.fillEllipse(dot.x - .8f, dot.y - .8f, 1.6f, 1.6f);
+        }
+    g.setColour(ui::line);
     g.drawLine(b.getCentreX(), b.getY() + 12, b.getCentreX(), b.getBottom() - 12, 1);
     g.drawLine(b.getX() + 12, b.getCentreY(), b.getRight() - 12, b.getCentreY(), 1);
     auto weights = blendWeights(s, owner.session.performanceMix());
@@ -154,6 +166,10 @@ void PerformView::Pad::paint(juce::Graphics &g)
         g.fillEllipse(x - 3, y - 3, 6, 6);
     }
     auto p = travel.getRelativePoint((float)std::clamp(s.x, 0., 1.), (float)std::clamp(s.y, 0., 1.));
+    g.setColour(active.withAlpha(.45f));
+    g.drawLine(travel.getX(), p.y, travel.getRight(), p.y, 1);
+    g.drawLine(p.x, travel.getY(), p.x, travel.getBottom(), 1);
+    g.drawEllipse(p.x - 11, p.y - 11, 22, 22, 1.5f);
     g.setColour(ui::accent.withAlpha(.12f));
     g.fillEllipse(p.x - haloRadius, p.y - haloRadius, haloRadius * 2, haloRadius * 2);
     g.setColour(s.blendEnabled ? ui::accent : ui::muted);
@@ -611,11 +627,52 @@ const PerformanceState &PerformView::viewState() const
     auto &m = session.performanceMix();
     return padState(m, std::clamp(session.document.performPad, 0, (int)m.performancePads.size()));
 }
+void PerformView::quickBlend()
+{
+    auto &doc = session.document;
+    if (session.takeBusy() || doc.activeTake.isNotEmpty() || session.transitionPending())
+        return;
+    auto index = doc.performPad;
+    auto candidate = doc.activeMix();
+    for (const auto &slot : padState(candidate, index).assignments)
+        if (slot.layer.isNotEmpty())
+        {
+            session.message = "Choose an empty pad to blend two new sources";
+            if (session.onChange) session.onChange();
+            return;
+        }
+    // Probe the existing assignment rules on a copy. Apply the pair together or leave the pad alone.
+    int slot = 0;
+    for (const auto &layer : candidate.layers)
+    {
+        if (layer.mute) continue;
+        try { assignBlendLayer(candidate, slot, layer.id, index); }
+        catch (const std::runtime_error &) { continue; }
+        if (++slot == 2) break;
+    }
+    if (slot != 2)
+    {
+        session.message = "Add two unmuted clips that are free of other pad assignments";
+        if (session.onChange) session.onChange();
+        return;
+    }
+    session.edit("Blend two sources", [&](auto &d)
+    {
+        auto &pad = padState(d.activeMix(), index);
+        pad.assignments = padState(candidate, index).assignments;
+        pad.blendEnabled = true;
+        pad.x = .5;
+        pad.y = 0.;
+    });
+}
 void PerformView::padMenu()
 {
     auto index =
         std::clamp(session.document.performPad, 0, (int)session.performanceMix().performancePads.size());
     juce::PopupMenu menu;
+    menu.addItem(4, "Blend first two free clips on this empty pad", !session.takeBusy() &&
+                 session.document.activeTake.isEmpty());
+    menu.addSeparator();
     menu.addItem(1, "Render this pad",
                  hasMultiPad(session.document.activeMix()) && !session.takeBusy() &&
                      session.document.activeTake.isEmpty());
@@ -644,6 +701,8 @@ void PerformView::padMenu()
 }
 void PerformView::padAction(int result, int index)
 {
+    if (result == 4 && index == session.document.performPad)
+        return quickBlend();
     if (result == 1)
         session.render(false, index);
     if (result == 3)

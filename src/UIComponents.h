@@ -40,12 +40,55 @@ class LookAndFeel : public juce::LookAndFeel_V4
         setColour(juce::TextEditor::highlightedTextColourId, text);
         setColour(juce::CaretComponent::caretColourId, accent);
         setColour(juce::TextButton::textColourOffId, text);
+        setColour(juce::TextButton::textColourOnId, accent);
+        setColour(juce::TextButton::buttonColourId, raised);
+        setColour(juce::TextButton::buttonOnColourId, button::selectedBackground);
+        setColour(juce::AlertWindow::backgroundColourId, surface);
+        setColour(juce::AlertWindow::textColourId, text);
+        setColour(juce::AlertWindow::outlineColourId, line);
+        setColour(juce::ScrollBar::thumbColourId, muted.withAlpha(.48f));
+        setColour(juce::PopupMenu::headerTextColourId, accent);
+        setColour(juce::Slider::rotarySliderFillColourId, accent);
+        setColour(juce::Slider::rotarySliderOutlineColourId, line);
         setColour(juce::TooltipWindow::backgroundColourId, raised);
         setColour(juce::TooltipWindow::textColourId, text);
         setColour(juce::PopupMenu::highlightedTextColourId, text);
         setColour(juce::TableHeaderComponent::textColourId, muted);
         setColour(juce::TableHeaderComponent::backgroundColourId, raised);
     }
+    void drawButtonBackground(juce::Graphics &g, juce::Button &b, const juce::Colour &colour,
+                              bool hover, bool down) override
+    {
+        auto state = button::style(b.isEnabled(), hover, down, b.getToggleState(), b.hasKeyboardFocus(false),
+                                   false, true);
+        if (!down && !hover && b.isEnabled()) state.fill = colour;
+        button::paintBackground(g, b.getLocalBounds().toFloat().reduced(.75f), state);
+    }
+    void fillTextEditorBackground(juce::Graphics &g, int w, int h, juce::TextEditor &e) override
+    {
+        auto box = juce::Rectangle<float>(0, 0, (float)w, (float)h).reduced(.5f);
+        auto fill = e.findColour(juce::TextEditor::backgroundColourId);
+        if (fill.isTransparent()) return;
+        g.setColour(fill == surface ? background : fill);
+        g.fillRoundedRectangle(box, 6.f);
+        g.setColour(line);
+        g.drawRoundedRectangle(box, 6.f, 1);
+    }
+    void drawTextEditorOutline(juce::Graphics &g, int w, int h, juce::TextEditor &e) override
+    {
+        if (e.hasKeyboardFocus(true))
+        {
+            g.setColour(accent);
+            g.drawRoundedRectangle(.75f, .75f, w - 1.5f, h - 1.5f, 6.f, 1.5f);
+        }
+    }
+    void drawPopupMenuBackground(juce::Graphics &g, int w, int h) override
+    {
+        g.fillAll(surface);
+        g.setColour(line);
+        g.drawRect(0, 0, w, h);
+    }
+    juce::Font getPopupMenuFont() override { return juce::Font(juce::FontOptions(14.f)); }
     void drawCallOutBoxBackground(juce::CallOutBox &, juce::Graphics &g, const juce::Path &path,
                                   juce::Image &) override
     {
@@ -57,7 +100,7 @@ class LookAndFeel : public juce::LookAndFeel_V4
     void drawComboBox(juce::Graphics &g, int width, int height, bool, int, int, int, int,
                       juce::ComboBox &box) override
     {
-        g.setColour(surface);
+        g.setColour(box.isMouseOver() ? raised : surface);
         g.fillRoundedRectangle(.5f, .5f, width - 1.f, height - 1.f, 6);
         g.setColour(box.hasKeyboardFocus(true) ? button::focus : line);
         g.drawRoundedRectangle(.5f, .5f, width - 1.f, height - 1.f, 6, 1);
@@ -85,7 +128,9 @@ class LookAndFeel : public juce::LookAndFeel_V4
         g.fillRoundedRectangle((float)x, middle - 2, (float)width, 4, 2);
         g.setColour(accent.withMultipliedAlpha(s.isEnabled() ? 1.f : .25f));
         g.fillRoundedRectangle((float)x, middle - 2, std::max(1.f, pos - x), 4, 2);
-        g.fillEllipse(pos - 4, middle - 4, 8, 8);
+        g.fillEllipse(pos - 6, middle - 6, 12, 12);
+        g.setColour(background);
+        g.fillEllipse(pos - 2.5f, middle - 2.5f, 5, 5);
     }
 };
 class FileDragButton : public IconButton

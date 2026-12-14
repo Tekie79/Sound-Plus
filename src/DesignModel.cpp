@@ -507,6 +507,27 @@ InsertChain insertChainFromJson(const juce::var &o)
     resolvedInsertOrder(c);
     return c;
 }
+juce::String renderFingerprint(const DesignDocument &d)
+{
+    auto mix = mixJson(d.activeMix()).clone();
+    auto removeNames = [](juce::var items)
+    {
+        if (auto *list = items.getArray())
+            for (auto &item : *list)
+                if (auto *object = item.getDynamicObject())
+                    object->removeProperty("name");
+    };
+    removeNames(mix["layers"]);
+    removeNames(mix["trackEdit"]["tracks"]);
+    removeNames(mix["midi"]["clips"]);
+    auto data = object();
+    put(data, "version", 1);
+    put(data, "sampleRate", d.sampleRate);
+    put(data, "mix", mix);
+    put(data, "settings", renderJson(d.renderSettings));
+    auto bytes = juce::JSON::toString(data, true, 17);
+    return juce::SHA256(bytes.toRawUTF8(), bytes.getNumBytesAsUTF8()).toHexString();
+}
 juce::var designMixToJson(const DesignMix &m, bool legacyInserts)
 {
     return mixJson(m, legacyInserts);
@@ -981,6 +1002,8 @@ juce::var designToJson(const DesignDocument &d)
             put(n, "channelProvenance", v.channelProvenance);
         if (!v.files.isVoid())
             put(n, "files", v.files);
+        if (v.mixFingerprint.isNotEmpty())
+            put(n, "mixFingerprint", v.mixFingerprint);
         if (v.outputSetVersion)
             put(n, "outputSetVersion", v.outputSetVersion);
         if (v.processing.isNotEmpty())
@@ -1162,6 +1185,7 @@ DesignDocument designFromJson(const juce::var &o)
             n.settings = renderFrom(v["settings"]);
             n.channelProvenance = v["channelProvenance"];
             n.files = v["files"];
+            n.mixFingerprint = v["mixFingerprint"].toString().substring(0, 64);
             n.outputSetVersion = (int)v["outputSetVersion"];
             n.takeId = v["takeId"].toString();
             n.recipeHash = v["recipeHash"].toString();

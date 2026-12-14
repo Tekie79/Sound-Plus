@@ -33,6 +33,12 @@ class DesignerView final : public juce::Component,
     void showPerform(bool enabled) { setPerformMode(enabled); }
     void saveFromShell() { saveDesign(); }
     void monitorFromShell() { monitorPopup(); }
+    void scoringClip(bool create);
+    void showEffects();
+    void newAudioTrack() { tracks->createTrack(TrackKind::audio); }
+    void splitAtPlayhead() { tracks->splitSelected(); }
+    void duplicateSelection() { if (duplicate.isEnabled()) duplicate.onClick(); }
+    void quickBlend() { perform->quickBlend(); }
     void openSound() { chooseFile(0); }
     void exportFolderFromShell() { chooseFile(4); }
     std::unique_ptr<juce::Component> exportSettings() { return makeRenderPanel(); }
@@ -157,6 +163,10 @@ class DesignerView final : public juce::Component,
     std::vector<InspectorGroup> groups;
     void finishGroups();
     void layoutInspector();
+    bool showInspector() const
+    {
+        return inspectorOpen && !performMode && !(shell && browse.getToggleState() && getWidth() < 940);
+    }
     bool inspectorOpen = true;
     ui::TextActionButton browse{"Browser", true}, library{"Library"};
     IconButton inspect{"Show layer inspector", ActionIcon::inspector};
