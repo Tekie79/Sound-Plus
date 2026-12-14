@@ -50,7 +50,7 @@ class WorkspaceCommands final : public juce::Component, private juce::ListBoxMod
         {
             g.setColour(muted);
             g.setFont(juce::FontOptions(14.f));
-            g.drawFittedText("No commands found. Try “video”, “effects” or “piano roll”.",
+            g.drawFittedText("No commands found. Try video, effects or piano roll.",
                              list.getBounds().reduced(16), juce::Justification::centred, 2);
         }
     }

@@ -2142,7 +2142,7 @@ void DesignerView::scoringClip(bool create)
         });
     if (!findMidiClip(d.activeMix(), id))
     {
-        session.message = "Select a MIDI clip or choose Tools → New MIDI instrument and piano roll";
+        session.message = "Select a MIDI clip or choose Tools > New MIDI instrument and piano roll";
         repaint();
         return;
     }

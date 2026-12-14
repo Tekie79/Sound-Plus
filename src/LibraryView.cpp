@@ -851,7 +851,7 @@ void LibraryView::quickFilters()
     item("tail:short", "Short tail");
     item("loop:yes", "Loopable");
     menu.addSeparator();
-    menu.addItem(90, "Advanced filters and saved searches…");
+    menu.addItem(90, juce::String::fromUTF8("Advanced filters and saved searches…"));
     menu.addItem(91, "Clear filters");
     menu.addItem(92, "Show all sounds");
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&filterMetadata),

@@ -165,7 +165,7 @@ void SourceCard::paint(juce::Graphics &g)
     {
         g.setFont(juce::FontOptions(11.f));
         g.setColour(ui::muted);
-        g.drawText(state, waveBounds(), juce::Justification::centred);
+        g.drawText(state == "Drop sound" ? "or choose a clip" : state, waveBounds(), juce::Justification::centred);
     }
     g.setFont(juce::FontOptions(compact ? 10.f : 10.5f));
     g.setColour(ui::muted);

@@ -163,7 +163,7 @@ class DeliveryWorkspace final : public juce::Component, private juce::Timer
         stamp = next;
         verified = false;
         verification.setColour(juce::Label::textColourId, ui::muted);
-        verification.setText(!o ? "" : next.isEmpty() ? "Missing file or incomplete receipt" : "Checking saved audio…",
+        verification.setText(!o ? "" : next.isEmpty() ? "Missing file or incomplete receipt" : "Checking saved audio...",
                              juce::dontSendNotification);
         if (stamp.isEmpty()) return;
         auto safe = juce::Component::SafePointer<DeliveryWorkspace>(this);

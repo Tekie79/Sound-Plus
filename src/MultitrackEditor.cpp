@@ -540,7 +540,14 @@ void MultitrackEditor::paint(juce::Graphics &g)
             auto col = ui::trackColour(t ? t->colour : l.colour);
             auto rect = juce::Rectangle<float>(c.left, c.clipTop, std::max(2.f, c.right - c.left),
                                                c.clipBottom - c.clipTop);
-            g.setColour(ui::surface.interpolatedWith(col, selected ? .40f : .22f));
+            // Simultaneous clips mix independently. A visible count makes hidden layers discoverable.
+            auto overlap = std::count_if(m.layers.begin(), m.layers.end(), [&](const auto &other)
+            {
+                return other.id != l.id && other.trackId == l.trackId &&
+                       other.placement < l.placement + layerDuration(l, rate) &&
+                       l.placement < other.placement + layerDuration(other, rate);
+            });
+            g.setColour(ui::surface.interpolatedWith(col, selected ? .30f : .16f));
             g.fillRoundedRectangle(rect, 3);
             if (auto wave = peaks(l.source); wave && !wave->peaks.empty())
             {
@@ -552,8 +559,8 @@ void MultitrackEditor::paint(juce::Graphics &g)
                         (int64_t)((double)source / l.source.samples * wave->peaks.size()), 0,
                         (int64_t)wave->peaks.size() - 1);
                     auto peak = wave->peaks[bin];
-                    g.drawVerticalLine(x, c.centre - peak.second * c.amplitude,
-                                       c.centre - peak.first * c.amplitude);
+                    g.drawVerticalLine(x, c.centre - peak.second * c.amplitude * wave->viewScale,
+                                       c.centre - peak.first * c.amplitude * wave->viewScale);
                 }
             }
             g.setColour(ui::gainLineOutline);
@@ -593,7 +600,19 @@ void MultitrackEditor::paint(juce::Graphics &g)
             }
             g.setColour(ui::text.withAlpha(.7f));
             g.setFont(juce::FontOptions(10.f));
-            g.drawText(l.name, rect.toNearestInt().reduced(14, 10).removeFromBottom(13),
+            auto caption = rect.toNearestInt().reduced(12, 6);
+            if (rect.getWidth() > 140 && rect.getHeight() > 42 && overlap > 0)
+            {
+                auto badge = caption.removeFromTop(16).removeFromRight(94);
+                g.setColour(ui::background.withAlpha(.90f));
+                g.fillRoundedRectangle(badge.toFloat(), 4);
+                g.setColour(ui::warning);
+                g.setFont(juce::FontOptions(11.f, juce::Font::bold));
+                g.drawText(juce::String((int)overlap + 1) + " clips overlap", badge, juce::Justification::centred);
+            }
+            g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
+            g.setColour(ui::text);
+            g.drawText(l.name, caption.removeFromBottom(14),
                        juce::Justification::bottomLeft, true);
         }
     }
@@ -1260,10 +1279,29 @@ void MultitrackEditor::mouseDown(const juce::MouseEvent &e)
                 m.addItem(1, "Split at playhead");
                 m.addItem(2, "Duplicate");
                 juce::Component::SafePointer<MultitrackEditor> safe(this);
+                auto token = session.beginDialog();
+                juce::PopupMenu stack;
+                int count = 0;
+                for (const auto &candidate : session.document.activeMix().layers)
+                    if (candidate.trackId == ownerAtDown)
+                    {
+                        const auto bounds = geometry(candidate, ownerAtDown);
+                        if (bounds.right <= c.left || bounds.left >= c.right) continue;
+                        auto label = juce::String(++count) + "   " + candidate.name + "   /   " +
+                                     juce::String(candidate.placement / session.document.sampleRate, 3) + " s";
+                        stack.addItem(label, [safe, token, id = candidate.id]
+                        {
+                            if (safe && safe->session.accepts(token) &&
+                                findClip(safe->session.document.activeMix(), id))
+                                safe->session.selectLayer(id);
+                        });
+                    }
+                if (count > 1) m.addSubMenu("Select overlapping clip", stack);
                 m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),
-                                [safe](int n)
+                                [safe, token](int n)
                                 {
-                                    if (safe && n == 1)
+                                    if (!safe || !safe->session.accepts(token)) return;
+                                    if (n == 1)
                                         safe->splitSelected();
                                     if (safe && n == 2)
                                     {

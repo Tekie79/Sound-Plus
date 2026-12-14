@@ -44,7 +44,11 @@ void paintCompactWaveform(juce::Graphics &g, juce::Rectangle<float> b, const Pea
         return;
     juce::Graphics::ScopedSaveState scope(g);
     g.reduceClipRegion(b.toNearestInt());
-    const auto centre = b.getCentreY(), scale = b.getHeight() * .46f;
+    float maximum = 0;
+    for (auto [lo, hi] : columns)
+        maximum = std::max({maximum, std::abs(lo), std::abs(hi)});
+    const float zoom = maximum > 0 ? std::clamp(.85f / maximum, 1.f, 32.f) : 1.f;
+    const auto centre = b.getCentreY(), scale = b.getHeight() * .46f * zoom;
     g.setColour(colour);
     for (size_t i = 0; i < columns.size(); ++i)
     {

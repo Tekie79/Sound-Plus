@@ -288,6 +288,10 @@ void WaveformCache::run(const std::shared_ptr<State> &state)
             data->error = e.what();
             data->peaks.clear();
         }
+        float maximum = 0;
+        for (auto [lo, hi] : data->peaks)
+            maximum = std::max({maximum, std::abs(lo), std::abs(hi)});
+        data->viewScale = maximum > 0.f ? std::clamp(.85f / maximum, 1.f, 32.f) : 1.f;
         std::lock_guard lock(mutex);
         if (generation == token && !stopping)
             result = std::move(data);
@@ -344,11 +348,7 @@ void WaveformView::setData(std::shared_ptr<const WaveformData> value, const Asse
     bool different =
         !waveform || !value || waveform->assetId != value->assetId || waveform->revision != value->revision;
     waveform = std::move(value);
-    float peak = 0.f;
-    if (waveform)
-        for (const auto &[lo, hi] : waveform->peaks)
-            peak = std::max({peak, std::abs(lo), std::abs(hi)});
-    displayScale = peak > 0 ? std::clamp(.85f / peak, 1.f, 32.f) : 1.f;
+    displayScale = waveform ? waveform->viewScale : 1.f;
     if (!source || !waveform || waveform->assetId != source->id || waveform->revision != source->revision)
         detailSource.reset();
     else if (!detailSource || detailSource->id != source->id || detailSource->revision != source->revision ||

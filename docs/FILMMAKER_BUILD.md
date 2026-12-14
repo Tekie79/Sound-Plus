@@ -25,3 +25,5 @@
 - Library startup, folder drop, quick filters, duration parsing, waveform scaling and shared Midnight styling built. Passed 6/6 focused tests for search and characterization, themes, catalog metadata, collections, waveform previews and similarity integrity.
 
 - Studio tools and delivery built. Initial Studio subset 13/14. performance_state caught edge pixels from the XY glow. Inset the highlight and corrected the take readout to use captured output frames and rate. Both performance_state and post_audit_improvements passed after correction. Early compile errors in clip lookup and the delivery button declaration were fixed before testing.
+
+- Native workflow on 243a6aa used a new profile, eight generated WAV inputs and a synthetic 25 fps movie. Observed the saved cue offsets, no repeat, separate clip FX, a MIDI triad, new pad assignments and matching then stale mix feedback. Adjusted tiny waveform previews, overlapping clip access and Unicode labels after inspection. The rebuilt source passed 9/9 focused checks.

@@ -119,7 +119,7 @@ void MidiEditor::selectionSummary()
     auto name = [](int p) { return juce::MidiMessage::getMidiNoteName(p, true, true, 4); };
     auto label = hi < 0 ? c->name + "   /   " + juce::String((int)c->notes.size()) + " notes" :
         juce::String((int)selected.size()) + " selected   /   " + name(lo) +
-        (hi == lo ? juce::String() : " – " + name(hi));
+        (hi == lo ? juce::String() : juce::String::fromUTF8(" – ") + name(hi));
     title.setText(label, juce::dontSendNotification);
     title.setTooltip(label);
 }

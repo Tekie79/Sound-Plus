@@ -368,8 +368,8 @@ void DesignerCanvas::paint(juce::Graphics &graphics)
                         (int64_t)((double)source / layer.source.samples * wave->peaks.size()), 0,
                         (int64_t)wave->peaks.size() - 1);
                     auto peak = wave->peaks[bin];
-                    graphics.drawVerticalLine(x, shape.centre - peak.second * shape.amplitude,
-                                              shape.centre - peak.first * shape.amplitude);
+                    graphics.drawVerticalLine(x, shape.centre - peak.second * shape.amplitude * wave->viewScale,
+                                              shape.centre - peak.first * shape.amplitude * wave->viewScale);
                 }
             }
             graphics.setColour(colour.withAlpha(selected ? .9f : .55f));

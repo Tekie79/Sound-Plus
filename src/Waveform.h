@@ -19,6 +19,7 @@ struct WaveformData
     uint64_t generation = 0;
     std::vector<std::pair<float, float>> peaks;
     bool cacheHit = false;
+    float viewScale = 1.f; // Display only. Derived on the waveform worker, never persisted or applied to audio.
 };
 class WaveformCache
 {

@@ -797,7 +797,7 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         commands.push_back({"Settings", [safe] { if (safe) safe->showSettings(); }});
         commands.push_back({juce::String::fromUTF8("Restore catalog backup…"), [safe] { if (safe) safe->chooseCatalogBackup(); }});
         commands.push_back({juce::String::fromUTF8("Import CUE markers…"), [safe] { if (safe) safe->importCue(); }});
-        commands.push_back({"Tools: Open sound…", [safe] { if (safe) safe->library.onOpenSound(); }});
+        commands.push_back({juce::String::fromUTF8("Tools: Open sound…"), [safe] { if (safe) safe->library.onOpenSound(); }});
         auto editAction = [&](const juce::String &name, auto fn)
         {
             commands.push_back({"Tools: " + name, [safe, fn]

@@ -185,7 +185,7 @@ void reviewCollection(DesignSession &s, const juce::File &parent, bool withOutpu
     juce::PopupMenu menu;
     menu.addSectionHeader("Collect project");
     menu.addItem(1, "Audio and cues only");
-    menu.addItem(2, "Include reference movie and review rights…");
+    menu.addItem(2, juce::String::fromUTF8("Include reference movie and review rights…"));
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&anchor),
         [safe = juce::Component::SafePointer<DesignSession>(&s), generation = s.documentGeneration(),
          button = juce::Component::SafePointer<juce::Component>(&anchor), parent, withOutput,
