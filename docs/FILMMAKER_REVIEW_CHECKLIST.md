@@ -7,7 +7,7 @@
 		✓  Review     Map the app to filmmaker workflows
 		✓  Inspect    Check workspaces, cue timing and collection
 		✓  Recommend  Prioritize improvements in Markdown
-		◉  Deliver    Verify the report and publish docs only
+		○  Publish    Blocked: automatic review denied the GitHub push
 ```
 
 - Preserve the pre-existing change in `E2E_AUDIT_REPORT.md`. Use a disposable catalog, generated media and the unmodified frozen executable.
@@ -23,3 +23,4 @@
 - [Findings and check record](FILMMAKER_REVIEW.md) cover 12 spot checks. Seven passed, four failed and one was inconclusive. Compare the reported samples before and after the slip, the repeated proposal IDs and the package refusal.
 - Confirmed the eight original WAV hashes, picture hash, render receipt and executable hash. Both the QA process and the separate idle copy opened by app-name lookup closed normally. The default catalog was excluded from testing. Automatic startup writes were not audited.
 - Verified the report structure, 59 report links, one checklist link, six tables, check totals and evidence against the isolated artifacts. Development remains deferred until review.
+- Local report commit `92630c3` passed the staged whitespace and scope checks. Automatic approval review rejected the push because it could expose sensitive findings to an unverified external remote. Publication to `Tekie79/Sound-Plus` on `feature/m08-1-acoustic-m09-prep` is pending explicit owner approval. No push was retried.
