@@ -1168,6 +1168,36 @@ void runProjectPackageTests(const juce::File &parent)
     d.takes = {take};
     d.activeTake = take.id;
     auto expected = read(d);
+    {
+        auto scene = d;
+        auto file = media.getChildFile("Scene.mov");
+        check(file.replaceWithText("picture fixture"), "Create package movie fixture");
+        auto &movie = scene.picture.emplace();
+        movie.path = file.getFullPathName();
+        movie.fileSize = file.getSize();
+        movie.fileModified = file.getLastModificationTime().toMilliseconds();
+        movie.offsetSample = 1920;
+        scene.spots.emplace_back().frame = 49920;
+        auto audio = planPackage(scene);
+        check(!audio.project.hasProperty("picture") && audio.project["spots"].size() == 1 &&
+              !JSON::toString(audio.project).contains(movie.path), "Omit private movie, keep cues");
+        auto inclusive = planPackage(scene, false, {}, true);
+        std::set<String> rights;
+        for (auto &member : audio.files)
+            rights.insert(member.original.getFullPathName());
+        auto folder = root.getChildFile("MoviePack");
+        rejects([&] { collectPackage(inclusive, rights, folder); }, "Picture requires approval");
+        rights.insert(movie.path);
+        collectPackage(inclusive, rights, folder);
+        auto restored = openPackage(folder);
+        check(restored.picture && File(restored.picture->path).isAChildOf(folder) &&
+              restored.picture->offsetSample == 1920 && restored.spots == scene.spots,
+              "Portable picture and sync");
+        File(restored.picture->path).replaceWithText("tampered");
+        rejects([&] { openPackage(folder); }, "Damaged movie fails closed");
+        movie.fileSize++;
+        rejects([&] { planPackage(scene, false, {}, true); }, "Changed picture fails closed");
+    }
     auto plan = planPackage(d);
     check(plan.files.size() == 2 && plan.uniqueBytes == a.size + b.size,
           "Deduplicate active, frozen and inactive pool entries");

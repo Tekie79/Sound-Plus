@@ -536,6 +536,7 @@ struct DesignSpot
     juce::String id = juce::Uuid().toString(), name, note, color, origin = "resolve", resolveKey;
     int64_t frame = 0, resolveFrame = 0, durationFrames = 1;
     bool changedInResolve = false, removedInResolve = false;
+    juce::String detectionKey;
     bool operator==(const DesignSpot &) const = default;
 };
 constexpr size_t maxDesignSpots = 2048;
@@ -552,6 +553,7 @@ struct PictureLink
     // Resolve proxies: the rendered range (absolute frames) and the edit signature it was made from.
     int64_t rangeFirst = 0, rangeLast = 0;
     juce::String signature;
+    juce::String collectedIdentity; // Preserved across package relocation.
     bool operator==(const PictureLink &) const = default;
 };
 // M12 detector output awaiting the user's decision (never placed automatically).
@@ -560,6 +562,8 @@ struct SpotProposal
     juce::String kind; // "cut" | "hit"
     int64_t frame = 0; // Design sample.
     float score = 0;
+    int64_t videoFrame = 0;
+    juce::String detectionKey;
     bool operator==(const SpotProposal &) const = default;
 };
 struct DesignDocument

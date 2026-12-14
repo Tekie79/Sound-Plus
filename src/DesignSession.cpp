@@ -2,6 +2,7 @@
 #include "SurroundTouch.h"
 #include "AdvancedIR.h"
 #include "DesignSession.h"
+#include "PictureCues.h"
 #include "TrackModel.h"
 #include "PerformanceState.h"
 #include "DesignLive.h"
@@ -682,6 +683,17 @@ void DesignSession::finishLiveCommand(bool success)
 }
 void DesignSession::notify()
 {
+    if (!spotProposals.empty() && proposalSource)
+    {
+        if (lifetime != proposalGeneration || !document.picture || !samePicture(*proposalSource, *document.picture))
+            spotProposals.clear();
+        else if (proposalSource->offsetSample != document.picture->offsetSample)
+        {
+            proposalSource = document.picture;
+            for (auto &cue : spotProposals)
+                cue.frame = pictureFrameToSample(*proposalSource, cue.videoFrame, (int64_t)document.sampleRate);
+        }
+    }
     syncLive();
     if (onChange)
         onChange();

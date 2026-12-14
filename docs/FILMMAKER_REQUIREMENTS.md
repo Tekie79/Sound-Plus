@@ -21,6 +21,12 @@ Keep Library, Edit, Perform and Deliver on the same native session. The global h
 | UI-04 | Use a small set of consistent headings, spacing and targets. Keep quiet waveform detail readable. | A display-only zoom never alters gain, channel interpretation or printed samples. Preserve subtle 10-point upper-corner fade handles and their directions. |
 | UI-05 | Let users find actions in their own words. Avoid a blank list on a failed command query. | “sync video”, “movie”, “add sound”, “export WAV”, “piano roll” and “effects” lead to relevant actions or actionable prerequisites. Return invokes the highlighted action. Escape dismisses search. |
 
+### Studio visual direction · UI-06
+
+Use the [Krotos Studio performance and editing interface](https://www.krotosaudio.com/krotos-studio-pro-released/) as a reference for a tactile instrument, clear assignment areas and immediate performance feedback. Give SoundPlus its own visual identity. Use near-black layers, luminous mint controls, subtle instrument scales, restrained highlights, and high-contrast labels. Keep the waveform and the XY surface visually dominant. Reserve strong fills for a next action, an active control or a recording state.
+
+Apply the shared drawing system to Library, Edit, Perform, Deliver, the MIDI roll, insert racks, settings, commands, menus, dialogs and secondary tools. Preserve OS file choosers and vendor-provided editor surfaces. Check idle, hover, pressed, selected, disabled, keyboard focus, error and recording states. Recheck alternative themes and accent choices live. Avoid always-on animations. All visual response must come from UI or metering state.
+
 ## Discovery and audition
 
 | ID | Required behavior | Acceptance example |

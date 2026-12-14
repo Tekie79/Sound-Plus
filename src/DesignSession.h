@@ -55,6 +55,8 @@ class DesignSession final : public juce::Component, private juce::Timer
     juce::String message;
     // M12 detector proposals awaiting acceptance; transient (never saved, never placed automatically).
     std::vector<SpotProposal> spotProposals;
+    std::optional<PictureLink> proposalSource;
+    uint64_t proposalGeneration = 0;
     std::vector<DesignRecovery> recoveries;
     std::set<juce::String> selectedIds;
     std::function<void()> onChange, onBeforePlay;

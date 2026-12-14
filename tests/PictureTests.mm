@@ -1,7 +1,7 @@
 // M12 regressions: picture inspection (rate, frames, timecode incl. drop-frame), cut/hit detection on
 // synthetic videos with known ground truth, sample<->picture clock, timecode labels, design JSON.
 #include "DesignModel.h"
-#include "PictureClock.h"
+#include "PictureCues.h"
 #include "PictureReference.h"
 #import <AVFoundation/AVFoundation.h>
 #import <CoreMedia/CoreMedia.h>
@@ -259,6 +259,32 @@ void runPictureTests(const juce::File &base)
         p.timecode = "01:00:00:00";
         d.picture = p;
         check(designFromJson(designToJson(d)).picture == d.picture, "Picture link round-trips");
+    }
+    {
+        DesignDocument d;
+        PictureLink movie;
+        movie.path = "/fixtures/test.mov";
+        movie.fpsNum = 25;
+        d.picture = movie;
+        std::vector<SpotProposal> cues{proposedCue(movie, 48000, "cut", 25, 1),
+                                      proposedCue(movie, 48000, "cut", 50, 1)};
+        d.picture->offsetSample = -1920;
+        check(newPictureSpots(d, cues).front().frame == 46080, "Reproject negative slip");
+        d.picture->offsetSample = 1920;
+        d.spots = newPictureSpots(d, cues);
+        check(d.spots.size() == 2 && d.spots.front().frame == 49920 && d.spots.back().frame == 97920,
+              "Accept original frames after slip");
+        d = designFromJson(designToJson(d));
+        d.spots[0].name = "Door";
+        d.picture->offsetSample = 0;
+        check(newPictureSpots(d, cues).empty(), "Do not duplicate moved or renamed detections");
+        cues.push_back(proposedCue(movie, 48000, "hit", 25, 1));
+        check(newPictureSpots(d, cues).size() == 1, "Same frame allows another kind");
+        d.spots.clear();
+        d.spots.emplace_back().frame = 48000;
+        check(newPictureSpots(d, cues).size() == 3, "Respect editor-owned cues");
+        d.picture->path = "/fixtures/new.mov";
+        check(newPictureSpots(d, cues).empty(), "Reject detections for a different picture");
     }
     std::cout << "Picture (M12): " << checks << " checks passed\n";
 }

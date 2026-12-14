@@ -1,6 +1,6 @@
 #pragma once
 #include "DesignSession.h"
-#include "PictureClock.h"
+#include "PictureCues.h"
 #include "PictureReference.h"
 #include "ResolveLinkController.h"
 #include "ResolveSpots.h"
@@ -49,17 +49,19 @@ class PictureController final : private juce::Timer
     void attach(const juce::File &file, Done done, juce::String origin = "file", std::function<bool()> stillValid = {},
                 std::function<void(PictureLink &)> extra = {})
     {
+        const auto generation = session.documentGeneration(), request = ++attachment;
         auto flag = alive;
         worker.submit(
-            [this, flag, file, origin, done, stillValid, extra]
+            [this, flag, file, origin, done, stillValid, extra, generation, request]
             {
                 auto info = inspectPicture(file);
                 juce::MessageManager::callAsync(
-                    [this, flag, file, origin, done, info, stillValid, extra]
+                    [this, flag, file, origin, done, info, stillValid, extra, generation, request]
                     {
                         if (!*flag)
                             return;
-                        if (stillValid && !stillValid())
+                        if (request != attachment || generation != session.documentGeneration() ||
+                            session.transitionPending() || (stillValid && !stillValid()))
                             return done("The design or its Resolve link changed while preparing the picture; "
                                         "nothing was attached",
                                         false);
@@ -84,7 +86,9 @@ class PictureController final : private juce::Timer
                         if (extra)
                             extra(p);
                         session.editMetadata("Attach picture", [&](auto &d) { d.picture = p; });
-                        session.spotProposals.clear();
+                        if (session.document.picture != p)
+                            return done(session.message, false);
+                        clearProposals();
                         show(true);
                         done("Picture " + file.getFileName() + " (" + juce::String(info.width) + "x" +
                                  juce::String(info.height) + ", " +
@@ -177,72 +181,101 @@ class PictureController final : private juce::Timer
             return done("Attach a picture first", false);
         const auto picture = *session.document.picture;
         auto flag = alive;
+        clearProposals();
+        const auto generation = session.documentGeneration(), request = detection;
         done("Analysing picture…", true);
         worker.submit(
-            [this, flag, picture, done]
+            [this, flag, picture, done, generation, request]
             {
                 PictureAnalysis analysis;
                 juce::String error;
                 try
                 {
+                    if (!currentPictureFile(picture))
+                        throw std::runtime_error("Picture changed. Reopen the movie to analyse it.");
                     analysis = analysePicture(juce::File(picture.path), [flag] { return !*flag; });
+                    if (!currentPictureFile(picture))
+                        throw std::runtime_error("Movie changed during analysis. Reopen it and try again.");
                 }
                 catch (const std::exception &e)
                 {
                     error = juce::String::fromUTF8(e.what());
                 }
                 juce::MessageManager::callAsync(
-                    [this, flag, picture, analysis, error, done]
+                    [this, flag, picture, analysis, error, done, generation, request]
                     {
                         if (!*flag)
                             return;
+                        if (request != detection || generation != session.documentGeneration() ||
+                            session.transitionPending() || !session.document.picture ||
+                            !samePicture(picture, *session.document.picture))
+                            return;
                         if (error.isNotEmpty())
                             return done(error, false);
+                        session.proposalGeneration = generation;
+                        session.proposalSource = session.document.picture;
                         const auto rate = (int64_t)session.document.sampleRate;
                         session.spotProposals.clear();
                         int cuts = 0, hits = 0;
                         for (const auto &e : analysis.events)
                         {
-                            const auto sample = pictureFrameToSample(picture, e.frame, rate);
-                            if (sample < 0)
-                                continue;
-                            session.spotProposals.push_back({e.kind, sample, e.score});
+                            session.spotProposals.push_back(proposedCue(*session.proposalSource, rate, e.kind,
+                                                                        e.frame, e.score));
                             (e.kind == "cut" ? cuts : hits)++;
                         }
+                        if (session.onChange) session.onChange();
                         done(juce::String(cuts) + " cuts and " + juce::String(hits) +
                                  " hits proposed. Accept proposals to make them spots.",
                              true);
                     });
             });
     }
-    void acceptProposals(Done done)
+    void acceptProposals(Done done, int index = -1)
     {
-        if (session.spotProposals.empty())
+        auto &pending = session.spotProposals;
+        auto &doc = session.document;
+        if (pending.empty() || index >= (int)pending.size())
             return done("No proposals to accept", false);
-        const auto proposals = session.spotProposals;
-        int added = 0;
-        session.editMetadata("Accept picture proposals",
-                             [&](auto &d)
-                             {
-                                 for (const auto &p : proposals)
-                                 {
-                                     if (d.spots.size() >= maxDesignSpots)
-                                         break;
-                                     DesignSpot spot;
-                                     spot.origin = "detected";
-                                     spot.name = p.kind == "cut" ? "Cut" : "Hit";
-                                     spot.color = p.kind == "cut" ? "Cyan" : "Yellow";
-                                     spot.frame = p.frame;
-                                     if (d.resolveLink)
-                                         spot.resolveFrame = sampleToResolveFrame(*d.resolveLink, p.frame, d.sampleRate);
-                                     d.spots.push_back(spot);
-                                     ++added;
-                                 }
-                             });
-        session.spotProposals.clear();
-        done(juce::String(added) + " proposals became spots", true);
+        if (session.proposalGeneration != session.documentGeneration() || session.transitionPending() ||
+            !session.proposalSource || !doc.picture || !samePicture(*session.proposalSource, *doc.picture) ||
+            !currentPictureFile(*doc.picture))
+        {
+            clearProposals();
+            return done("Picture changed. Run detection again.", false);
+        }
+        auto additions = newPictureSpots(doc, index < 0 ? pending : std::vector<SpotProposal>{pending[(size_t)index]});
+        const auto before = doc.spots.size();
+        if (before + additions.size() > maxDesignSpots)
+            return done("Spot limit reached. Accept individual cues or remove unused spots.", false);
+        if (!additions.empty())
+        {
+            session.editMetadata("Accept picture proposals", [&](auto &d)
+            {
+                for (auto &spot : additions)
+                {
+                    if (d.resolveLink)
+                        spot.resolveFrame = sampleToResolveFrame(*d.resolveLink, spot.frame, d.sampleRate);
+                    d.spots.push_back(spot);
+                }
+            });
+            if (doc.spots.size() != before + additions.size())
+                return done(session.message, false);
+        }
+        if (index < 0)
+            pending.clear();
+        else
+            pending.erase(pending.begin() + index);
+        if (session.onChange) session.onChange();
+        done(additions.empty() ? "No new cues within the timeline" :
+             juce::String((int)additions.size()) + " new spots added", true);
     }
-    void clearProposals() { session.spotProposals.clear(); }
+    void clearProposals()
+    {
+        ++detection;
+        session.spotProposals.clear();
+        session.proposalSource.reset();
+        if (session.onChange) session.onChange();
+    }
     // Slips picture against sound by whole picture frames.
     void nudge(int frames, Done done)
     {
@@ -434,6 +467,7 @@ class PictureController final : private juce::Timer
                       (playing ? "  drift " + juce::String(drift / frame, 2) + " fr" : juce::String());
         window->content().timecode.setText(lastReadout, juce::dontSendNotification);
     }
+    uint64_t detection = 0, attachment = 0;
     DesignSession &session;
     ResolveLinkController &resolve;
     juce::File cache;

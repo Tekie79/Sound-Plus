@@ -1,4 +1,5 @@
 #include "ProjectPackage.h"
+#include "PictureCues.h"
 #include "PluginProcessing.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <CommonCrypto/CommonDigest.h>
@@ -224,7 +225,9 @@ void relocate(var &v, const MapFile &map, int depth = 0, const File &package = {
     }
     if (path.isNotEmpty())
     {
-        if (v.hasProperty("samples") || v.hasProperty("frames"))
+        if (v.hasProperty("fpsNum") && v.hasProperty("fileSize") && v.hasProperty("offsetSample"))
+            put(v, "path", map(path, "Picture", {}, v));
+        else if (v.hasProperty("samples") || v.hasProperty("frames"))
         {
             auto kind = v.hasProperty("mapping") ? "IR" : v.hasProperty("settings") ? "Renders" : "Media";
             auto mapped = map(path, kind, v["sha256"].toString(), v);
@@ -297,7 +300,8 @@ void refreshTakeDigests(var &project, bool recordOrigin)
         }
 }
 } // namespace
-PackagePlan planPackage(const DesignDocument &document, bool outputs, const std::function<bool()> &cancel)
+PackagePlan planPackage(const DesignDocument &document, bool outputs, const std::function<bool()> &cancel,
+                        bool includePicture)
 {
     validateDesign(document);
     for (auto &t : document.takes)
@@ -307,6 +311,14 @@ PackagePlan planPackage(const DesignDocument &document, bool outputs, const std:
     }
     PackagePlan p;
     p.project = designToJson(document).clone();
+    if (!includePicture)
+        p.project.getDynamicObject()->removeProperty("picture");
+    else if (document.picture)
+    {
+        require(currentPictureFile(*document.picture), "Missing or changed picture. Reattach it before collecting.");
+        auto movie = p.project["picture"];
+        put(movie, "collectedIdentity", pictureIdentity(*document.picture));
+    }
     p.project.getDynamicObject()->removeProperty("outputSelections");
     put(p.project, "outputFolder", "");
     if (!outputs)
@@ -405,7 +417,10 @@ PackagePlan planPackage(const DesignDocument &document, bool outputs, const std:
                         p.uniqueBytes += text.getNumBytesAsUTF8();
                     return relative;
                 }
-                require(supportedExtension(f), "Only recognized source audio may be collected");
+                if (kind == "Picture")
+                    require(f.hasFileExtension("mov;mp4;m4v"), "Unsupported picture type");
+                else
+                    require(supportedExtension(f), "Only recognized source audio may be collected");
                 auto sha = readSource(f, stamp, -1, cancel);
                 auto where = content.find(sha);
                 if (where == content.end())
@@ -536,11 +551,18 @@ DesignDocument openPackage(const File &root, const std::function<bool()> &cancel
     }
     relocate(
         project,
-        [&](const String &rel, const String &, const String &expected, var &ref)
+        [&](const String &rel, const String &kind, const String &expected, var &ref)
         {
             auto it = known.find(rel);
             require(it != known.end() && (expected.isEmpty() || expected == it->second.first),
                     "Unverified package reference: " + rel);
+            if (kind == "Picture")
+            {
+                auto movie = root.getChildFile(rel);
+                require(rel.startsWith("Picture/") && movie.hasFileExtension("mov;mp4;m4v") &&
+                        (int64_t)ref["fileSize"] == it->second.second.size, "Invalid packaged picture");
+                put(ref, "fileModified", movie.getLastModificationTime().toMilliseconds());
+            }
             if (ref.hasProperty("inode"))
             {
                 auto &st = it->second.second;

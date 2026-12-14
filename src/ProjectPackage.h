@@ -19,7 +19,7 @@ struct PackagePlan
 };
 using PackageProgress = std::function<void(int64_t, int64_t)>;
 PackagePlan planPackage(const DesignDocument &, bool includeOutputs = false,
-                        const std::function<bool()> &cancelled = {});
+                        const std::function<bool()> &cancelled = {}, bool includePicture = false);
 juce::File collectPackage(const PackagePlan &, const std::set<juce::String> &approved,
                           const juce::File &destination, const std::function<bool()> &cancelled = {},
                           const PackageProgress &progress = {});

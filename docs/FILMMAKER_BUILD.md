@@ -5,9 +5,9 @@
 ```text
 		✓  Baseline    Check source, contracts and local edits
 		✓  Plan        Create branch and detailed requirements
-		◉  Picture     Fix cues, timing and project handoff
-		○  Library     Redesign first use, search and audition
-		○  Studio      Improve editing, effects, MIDI and delivery
+		✓  Picture     Fix cues, timing and project handoff
+		◉  Library     Redesign first use, search and audition
+		○  Studio      Unify the UI and improve creative tools
 		○  Verify      Build, test and inspect native workflows
 		○  Publish     Commit, push and verify the new branch
 ```
@@ -17,3 +17,7 @@
 - The two pre-existing local edits to E2E_AUDIT_REPORT.md and FILMMAKER_REVIEW_CHECKLIST.md are outside this change. Use build/filmmaker and a disposable data directory. No in-place upgrade.
 
 - Created the development branch from 88f6f7f, specified 0.2.0 outcomes, and started the first independent Release build.
+
+- Expanded the interface brief to cover all workspaces and shared controls, using Krotos Studio as a visual reference. The isolated 0.2.0 baseline compiled.
+
+- Picture and package changes built. CTest passed 4/4 with picture_reference, resolve_link, multitrack_automation and project_package. Covered 49,920 and 97,920 sample positions, repeated detections, distinct event kinds, package rights, changed and corrupt movie data. Native ruler inspection remains in verification.

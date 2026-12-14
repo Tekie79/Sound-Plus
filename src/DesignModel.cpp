@@ -891,6 +891,8 @@ juce::var designToJson(const DesignDocument &d)
             for (auto [key, value] : {std::pair{"id", spot.id}, {"name", spot.name}, {"note", spot.note},
                                       {"color", spot.color}, {"origin", spot.origin}, {"resolveKey", spot.resolveKey}})
                 put(v, key, value);
+            if (spot.detectionKey.isNotEmpty())
+                put(v, "detectionKey", spot.detectionKey);
             put(v, "frame", (juce::int64)spot.frame);
             put(v, "resolveFrame", (juce::int64)spot.resolveFrame);
             put(v, "durationFrames", (juce::int64)spot.durationFrames);
@@ -916,6 +918,8 @@ juce::var designToJson(const DesignDocument &d)
         put(v, "fpsDen", (juce::int64)p.fpsDen);
         put(v, "offsetSample", (juce::int64)p.offsetSample);
         put(v, "firstFrame", (juce::int64)p.firstFrame);
+        if (p.collectedIdentity.isNotEmpty())
+            put(v, "collectedIdentity", p.collectedIdentity);
         if (p.signature.isNotEmpty())
         {
             put(v, "signature", p.signature);
@@ -1086,6 +1090,7 @@ DesignDocument designFromJson(const juce::var &o)
         p.offsetSample = integer(v, "offsetSample");
         p.firstFrame = integer(v, "firstFrame");
         p.signature = v["signature"].toString();
+        p.collectedIdentity = v["collectedIdentity"].toString().substring(0, 64);
         p.rangeFirst = integer(v, "rangeFirst");
         p.rangeLast = integer(v, "rangeLast");
         if (p.path.isEmpty() || p.fpsNum <= 0 || p.fpsDen <= 0 || p.fpsNum / p.fpsDen > 240)
@@ -1105,6 +1110,7 @@ DesignDocument designFromJson(const juce::var &o)
             spot.color = v["color"].toString().substring(0, 32);
             spot.origin = v["origin"].toString();
             spot.resolveKey = v["resolveKey"].toString();
+            spot.detectionKey = v["detectionKey"].toString().substring(0, 128);
             spot.frame = integer(v, "frame");
             spot.resolveFrame = integer(v, "resolveFrame");
             spot.durationFrames = std::max<int64_t>(1, integer(v, "durationFrames"));

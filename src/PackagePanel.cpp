@@ -148,7 +148,7 @@ struct RightsPanel final : Component, ListBoxModel
     }
 };
 } // namespace
-void reviewCollection(DesignSession &s, const juce::File &parent, bool withOutput, juce::Component &anchor)
+static void planCollection(DesignSession &s, const juce::File &parent, bool withOutput, juce::Component &anchor, bool picture)
 {
     auto snapshot = s.document;
     auto target =
@@ -162,8 +162,8 @@ void reviewCollection(DesignSession &s, const juce::File &parent, bool withOutpu
     Component::SafePointer<DesignSession> safe(&s);
     Component::SafePointer<Component> button(&anchor);
     auto *job = new PackageJob(
-        "Inspect project sources", [p, snapshot, withOutput](auto &j)
-        { *p = planPackage(snapshot, withOutput, [&] { return j.threadShouldExit(); }); },
+        "Inspect project sources", [p, snapshot, withOutput, picture](auto &j)
+        { *p = planPackage(snapshot, withOutput, [&] { return j.threadShouldExit(); }, picture); },
         [p, target, safe, button](String e)
         {
             if (!safe || !button)
@@ -177,5 +177,23 @@ void reviewCollection(DesignSession &s, const juce::File &parent, bool withOutpu
                                              button->getScreenBounds(), nullptr);
         });
     job->launchThread();
+}
+void reviewCollection(DesignSession &s, const juce::File &parent, bool withOutput, juce::Component &anchor)
+{
+    if (!s.document.picture)
+        return planCollection(s, parent, withOutput, anchor, false);
+    juce::PopupMenu menu;
+    menu.addSectionHeader("Collect project");
+    menu.addItem(1, "Audio and cues only");
+    menu.addItem(2, "Include reference movie and review rights…");
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&anchor),
+        [safe = juce::Component::SafePointer<DesignSession>(&s), generation = s.documentGeneration(),
+         button = juce::Component::SafePointer<juce::Component>(&anchor), parent, withOutput,
+         picture = s.document.picture](int choice)
+        {
+            if (choice && safe && button && generation == safe->documentGeneration() &&
+                picture == safe->document.picture)
+                planCollection(*safe, parent, withOutput, *button, choice == 2);
+        });
 }
 } // namespace sp

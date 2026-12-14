@@ -1,3 +1,4 @@
+#include "CueRuler.h"
 #include "SurroundPanner.h"
 #include "MultitrackEditor.h"
 #include "PerformanceState.h"
@@ -606,6 +607,13 @@ void MultitrackEditor::paint(juce::Graphics &g)
         flag.addTriangle(x, 5, x + 7, 9, x, 13);
         g.fillPath(flag);
         g.drawVerticalLine((int)x, 13, 24);
+    }
+    {
+        juce::Graphics::ScopedSaveState clipped(g);
+        auto bounds = getLocalBounds().withTrimmedLeft((int)left);
+        g.reduceClipRegion(bounds);
+        g.addTransform(juce::AffineTransform::translation(0.f, -11.f));
+        paintCueRuler(g, bounds, viewport, rate, session, getHeight() + 11);
     }
     float px = viewport.x(d.playhead, rate);
     if (px >= left)
