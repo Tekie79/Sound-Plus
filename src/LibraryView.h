@@ -315,7 +315,7 @@ class LibraryView final : public juce::Component,
     ui::FileDragButton dragOriginal{"Drag complete original file"};
     bool compact = false;
     juce::Label scopeLabel;
-    IconButton clearScope{"All sources / clear search scope", ActionIcon::cancel};
+    IconButton clearScope{"Clear collection and source filters", ActionIcon::cancel};
     void updateScope();
     juce::ToggleButton includeSource{"Include source recording"};
     juce::TextEditor referenceIn, referenceOut;

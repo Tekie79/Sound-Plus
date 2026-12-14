@@ -151,6 +151,9 @@ LibraryView::LibraryView(const juce::File &db, const juce::File &executable, boo
     clearScope.onClick = [this]
     {
         rootFilter.clear();
+        collectionScope.clear();
+        if (preferences)
+            preferences->setValue("library.collectionScope", juce::String());
         updating = true;
         sources.selectRow(0);
         updating = false;
@@ -1053,7 +1056,7 @@ void LibraryView::compactVisibility()
 {
     for (auto *c : getChildren())
     {
-        if (dynamic_cast<juce::CallOutBox *>(c))
+        if (c->isCurrentlyModal() || dynamic_cast<juce::CallOutBox *>(c))
             continue;
         c->setVisible(c == &search || c == &add || c == &table || c == &waveform || c == &play ||
                       c == &addDesigner || c == &processPlugin || c == &channelDetails ||
@@ -1084,9 +1087,10 @@ void LibraryView::updateScope()
     for (auto &c : snapshot.organization.nodes)
         if (c.id == collectionScope)
             scopeName = c.name;
-    collectionSelector.setButtonText(scopeName);
-    collectionSelector.setTooltip("Choose collection or source");
-    clearScope.setEnabled(rootFilter.isNotEmpty() || similarMode);
+    collectionSelector.setButtonText(rootFilter.isEmpty() ? scopeName
+                                     : collectionScope.isEmpty() ? name : scopeName + "  /  " + name);
+    collectionSelector.setTooltip("Choose collection or source. " + scopeName + "  /  " + name);
+    clearScope.setEnabled(collectionScope.isNotEmpty() || rootFilter.isNotEmpty() || similarMode);
 }
 void LibraryView::setCompact(bool value)
 {

@@ -39,6 +39,7 @@ void SourceCard::bind(const DesignLayer *value, const juce::String &id, const ju
                            : id;
     if (key != binding)
     {
+        title.hideEditor(true);
         binding = key;
         peaks.reset();
         geometry.reset();
@@ -51,7 +52,7 @@ void SourceCard::bind(const DesignLayer *value, const juce::String &id, const ju
                             : alias.isNotEmpty()    ? alias
                             : assigned.isNotEmpty() ? "Missing layer"
                                                     : "Drop sound";
-    title.setText(nameToShow, juce::dontSendNotification);
+    ui::syncName(title, nameToShow);
     filename = layer && nameToShow != layer->source.name ? layer->source.name : juce::String();
     title.setTooltip(readOnly ? nameToShow : layer ? "Rename source" : "Assign source");
     setTooltip(layer ? (readOnly ? "Frozen source" : "Open source in Edit") : "Drop sound");

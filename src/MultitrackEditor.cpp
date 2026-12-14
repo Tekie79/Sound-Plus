@@ -100,11 +100,21 @@ struct MultitrackEditor::Header final : juce::Component
         }
         name.addMouseListener(this, false);
         name.setEditable(false, id != "master");
-        name.setTooltip("Double-click to rename. Drag empty header space to reorder.");
+        if (id != "master")
+        {
+            name.setTooltip("Double-click to rename. Drag empty header space to reorder.");
+            name.onEditorShow = [this] { editor.session.protectStartupEdits(); };
+        }
         name.onTextChange = [this]
         {
             if (contextValid())
-                editor.renameTrack(id, name.getText());
+            {
+                auto target = id;
+                juce::Component::SafePointer<Header> safe(this);
+                editor.renameTrack(target, name.getText());
+                if (safe)
+                    safe->sync(); // Restore display for blank, trimmed or refused edits.
+            }
         };
         for (auto *b : {&expand, &mute, &solo, &arm})
             b->setToggleable(true);
@@ -190,7 +200,9 @@ struct MultitrackEditor::Header final : juce::Component
         if (t)
             level.setValue(t->volumeDb, juce::dontSendNotification);
         syncing = false;
-        name.setText(t ? t->name : "Master", juce::dontSendNotification);
+        // Label::setText closes its editor even for unchanged text. This runs on every transport tick.
+        if (!name.isBeingEdited())
+            ui::syncName(name, t ? t->name : "Master");
         colour.value = t ? t->colour : 0;
         colour.setVisible(t != nullptr);
         expand.setToggleState(t && t->kind == TrackKind::folder ? !t->collapsed : l && l->expanded,
@@ -724,13 +736,26 @@ void MultitrackEditor::selectTrack(const juce::String &id)
     session.selectedIds.clear();
     refresh();
 }
+void MultitrackEditor::commitNames()
+{
+    for (auto *header : headers)
+        if (header->name.isBeingEdited())
+        {
+            header->name.hideEditor(!header->contextValid());
+            return;
+        }
+}
 void MultitrackEditor::renameTrack(const juce::String &id, const juce::String &name)
 {
+    const auto next = name.trim().substring(0, 160).trimEnd();
+    const auto *track = findTrack(session.document.activeMix(), id);
+    if (!track || next.isEmpty() || track->name == next)
+        return;
     session.editMetadata("Rename track",
                          [&](auto &d)
                          {
                              if (auto *t = findTrack(d.activeMix(), id))
-                                 t->name = name.trim().substring(0, 160);
+                                 t->name = next;
                          });
 }
 void MultitrackEditor::moveClip(const juce::String &id, const juce::String &owner, int64_t at, bool copy)

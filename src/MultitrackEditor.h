@@ -32,6 +32,7 @@ class MultitrackEditor final : public juce::Component,
     void addTrackMenu(juce::Component &);
     void createTrack(TrackKind);
     void selectTrack(const juce::String &);
+    void commitNames();
     void renameTrack(const juce::String &, const juce::String &);
     void moveClip(const juce::String &, const juce::String &, int64_t, bool copy);
     void splitSelected();

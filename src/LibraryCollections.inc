@@ -675,7 +675,8 @@ void LibraryView::collectionMenu(bool selection, const juce::String &node, juce:
                 safe->submitCollectionEdit(CollectionEdit{"redo"});
         },
         snapshot.organization.canRedo);
-    auto options = juce::PopupMenu::Options().withParentComponent(this);
+    // A desktop menu must not be clipped or hidden by compact sidebar visibility updates.
+    auto options = juce::PopupMenu::Options();
     if (menuAnchor.isEmpty())
         options = options.withTargetComponent(collectionSelector.isShowing() && node.isEmpty() && !selection
                                                   ? &collectionSelector : &collectionActions);

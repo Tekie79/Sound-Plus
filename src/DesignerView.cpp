@@ -1187,13 +1187,26 @@ void DesignerView::refresh()
     updating = true;
     auto &d = session.document;
     effectiveDisplay = resolvePerformance(session.performanceMix());
-    title.setText(d.name, juce::dontSendNotification);
+    if (nameGeneration != session.documentGeneration())
+    {
+        title.hideEditor(true);
+        layerName.hideEditor(true);
+        nameGeneration = session.documentGeneration();
+    }
+    ui::syncName(title, d.name);
     info.setText(session.dirty ? "Unsaved changes" : juce::String(), juce::dontSendNotification);
     title.setTooltip("Rename design");
     auto *layer = session.selectedLayer();
     if (alternatives)
         alternatives->bind();
-    layerName.setText(layer ? layer->name : "Select a layer", juce::dontSendNotification);
+    if (nameLayer != d.selectedLayer || nameVariation != d.activeVariation)
+    {
+        layerName.hideEditor(true);
+        nameLayer = d.selectedLayer;
+        nameVariation = d.activeVariation;
+    }
+    layerName.setEditable(false, layer != nullptr, false);
+    ui::syncName(layerName, layer ? layer->name : "Select a layer");
     sourceInfo.setText(layer ? layer->source.error : juce::String(), juce::dontSendNotification);
     layerName.setTooltip(layer ? "Rename layer" : juce::String());
     channelMap.clear(juce::dontSendNotification);
@@ -2002,6 +2015,8 @@ void DesignerView::commitNames()
 {
     title.hideEditor(false);
     layerName.hideEditor(false);
+    tracks->commitNames();
+    perform->commitNames();
 }
 void DesignerView::renameVariation()
 {

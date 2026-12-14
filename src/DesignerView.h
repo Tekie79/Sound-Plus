@@ -109,6 +109,8 @@ class DesignerView final : public juce::Component,
     ui::TextActionButton mixerButton{"Mixer", true};
     int mixerHeight = 240;
     bool mixerOpen = false;
+    uint64_t nameGeneration = 0;
+    juce::String nameLayer, nameVariation;
     bool shell = false;
     int inspectorPage = 0;
     ui::TextActionButton controlsPage{"Controls", true}, effectsPage{"Effects", true}, routingPage{"Routing", true};

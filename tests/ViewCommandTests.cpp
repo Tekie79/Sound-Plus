@@ -175,6 +175,43 @@ struct DesignerViewTestAccess
             if (g.name == "TRACK INSERTS")
                 check(g.header->isVisible(), "Empty Track exposes real insert owner immediately");
         }
+        auto audioId = view.session.document.selectedTrack;
+        auto currentName = [&] { return findTrack(view.session.document.activeMix(), audioId)->name; };
+        const auto originalName = currentName();
+        juce::Label *name = nullptr;
+        for (auto *header : view.tracks->getChildren())
+            for (auto *part : header->getChildren())
+                if (auto *label = dynamic_cast<juce::Label *>(part);
+                    label && label->isEditable() && label->getText() == originalName)
+                    name = label;
+        check(name != nullptr, "Visible audio header has an editable name");
+        name->showEditor();
+        check(name->getCurrentTextEditor() != nullptr, "Track name editor opened");
+        name->getCurrentTextEditor()->setText("  Hall Foley  ", false);
+        for (int tick = 0; tick < 15; ++tick)
+            view.tracks->transportTick();
+        view.refresh();
+        check(name->isBeingEdited() && name->getText(true) == "  Hall Foley  " && currentName() == originalName,
+              "Transport ticks and inspector refresh keep the uncommitted track name in focus");
+        view.commitNames();
+        check(!name->isBeingEdited() && currentName() == "Hall Foley" && name->getText() == currentName(),
+              "Save commits and trims the track name");
+        view.session.undo();
+        check(currentName() == originalName, "Track rename takes one Undo");
+        view.session.redo();
+        check(currentName() == "Hall Foley", "Redo restores the track name");
+        auto revision = view.session.document.revision;
+        name->showEditor();
+        name->getCurrentTextEditor()->setText("   ", false);
+        name->hideEditor(false);
+        check(name->getText() == "Hall Foley" && currentName() == "Hall Foley" &&
+                  view.session.document.revision == revision,
+              "Whitespace-only names restore the original with no history entry");
+        name->showEditor();
+        name->getCurrentTextEditor()->setText("Rejected", false);
+        name->hideEditor(true);
+        check(name->getText() == "Hall Foley" && currentName() == "Hall Foley",
+              "Cancel discards the proposed name");
         auto midiDocument = view.session.document;
         auto midiOwner = addTrack(midiDocument.activeMix(), TrackKind::midiInstrument);
         auto midiId = createMidiClip(midiDocument, midiOwner, 0);

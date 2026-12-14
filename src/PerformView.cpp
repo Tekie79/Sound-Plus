@@ -880,7 +880,7 @@ void PerformView::refresh()
         drag->setProperty("layer", a.layer);
         cards[n]->dragPayload = juce::var(drag);
         auto &m = s.macros[n];
-        macroNames[n].setText(m.name, juce::dontSendNotification);
+        ui::syncName(macroNames[n], m.name);
         macroNames[n].setTooltip("Rename macro");
         macros[n].setTitle(m.name + " value, zero to one");
         if (!macros[n].isMouseButtonDown())

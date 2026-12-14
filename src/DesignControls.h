@@ -4,6 +4,12 @@
 #include <optional>
 namespace sp::ui
 {
+// Compare against the committed value. An unchanged model refresh must preserve inline typing.
+inline void syncName(juce::Label &label, const juce::String &value)
+{
+    if (label.getText() != value)
+        label.setText(value, juce::dontSendNotification);
+}
 inline const auto &fadeInAccent = fadeCurve, &fadeOutAccent = fadeCurve;
 class TextActionButton final : public juce::TextButton
 {

@@ -14,6 +14,13 @@ class PerformView final : public juce::Component, public juce::DragAndDropTarget
     std::function<bool(const juce::KeyPress &)> onCommand;
     std::function<void(const juce::String &)> onAlternatives;
     void updateTransport(const juce::var &);
+    void commitNames()
+    {
+        for (auto &name : assignmentNames)
+            name.hideEditor(false);
+        for (auto &name : macroNames)
+            name.hideEditor(false);
+    }
     void refreshSourcePeaks();
     std::vector<Asset> foregroundSources() const;
     void refresh();
