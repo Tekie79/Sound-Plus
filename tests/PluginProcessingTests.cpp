@@ -6,6 +6,7 @@
 #include "LibraryService.h"
 #include "LibraryView.h"
 #include "StockRackView.h"
+#include "InsertEditorBar.h"
 #include "PluginBusPolicy.h"
 #include "PluginBusFixture.h"
 #include "DesignLive.h"
@@ -31,7 +32,7 @@ struct LiveCorrectionTestAccess
     {
         return s.liveCommands.size();
     }
-    static bool savePresetMenu(juce::Component &component, const juce::String &layer, const juce::File &file)
+    static bool savePresetPanel(juce::Component &component, const juce::String &layer, const juce::File &file)
     {
         if (auto *view = dynamic_cast<HostedRackView *>(&component);
             view && !view->isMaster && view->owner.layer == layer && view->selected.isNotEmpty())
@@ -41,17 +42,16 @@ struct LiveCorrectionTestAccess
                 if (writing)
                     chosen(file);
             };
-            auto menu = view->actionMenu();
-            juce::PopupMenu::MenuItemIterator item(menu);
-            while (item.next())
-                if (item.getItem().itemID == 1 && item.getItem().isEnabled && item.getItem().action)
-                {
-                    item.getItem().action();
-                    return true;
-                }
+            if (!view->expanded)
+                view->parameters.onClick();
+            if (view->savePreset.isVisible() && view->savePreset.isEnabled())
+            {
+                view->savePreset.onClick();
+                return true;
+            }
         }
         for (auto *child : component.getChildren())
-            if (savePresetMenu(*child, layer, file))
+            if (savePresetPanel(*child, layer, file))
                 return true;
         return false;
     }
@@ -1488,7 +1488,7 @@ void runPluginProcessingTests(const juce::File &base, const juce::File &app, con
             hosted.selectSlot(b);
             for (auto *c : hosted.getChildren())
                 if (auto *button = dynamic_cast<Button *>(c);
-                    button && button->getButtonText() == "Show external insert parameters")
+                    button && button->getButtonText() == "Plug-in controls")
                     button->onClick();
             int expandedHeight = hosted.preferredHeight(), before = layouts;
             hosted.selectSlot(a);
@@ -1554,9 +1554,72 @@ void runPluginProcessingTests(const juce::File &base, const juce::File &app, con
                 "Shared stock selection edits only its stock effect: " +
                     String(rackSession.document.original.layers[1].inserts.stock[0].parameters[0], 12));
         unified.selectExternalSlot(externalId);
-        require(!visibleButtons(unified).contains("Show stock insert parameters") &&
-                    visibleButtons(unified).contains("Effect actions"),
-                "External selection hides stock tools and offers contextual actions");
+        require(!visibleButtons(unified).contains("Effect controls") &&
+                    visibleButtons(unified).contains("Plug-in controls") &&
+                    !visibleButtons(unified).contains("Effect actions") &&
+                    !visibleButtons(unified).contains("Save insert preset"),
+                "Collapsed external slot hides secondary tools and overflow menu");
+        InsertEditorAction sent{};
+        InsertEditorBar tools(false, [&](auto action) { sent = action; });
+        tools.setSize(200, 24);
+        require(tools.getNumChildComponents() == 5 && visibleButtons(tools).contains("Save preset") &&
+                    visibleButtons(tools).contains("Load preset"),
+                "Narrow live editor offers preset tools");
+        for (int i = 0; i < 5; ++i)
+        {
+            auto *button = dynamic_cast<Button *>(tools.getChildComponent(i));
+            require(button && button->getWidth() >= 24 &&
+                        tools.getLocalBounds().contains(button->getBounds()),
+                    "Live controls fit narrow editor");
+            button->onClick();
+            require((int)sent == i + 1, "Live command corresponds to its button");
+        }
+        InsertEditorBar instrumentTools(true, [](auto) {});
+        require(instrumentTools.getNumChildComponents() == 2, "Instruments omit effect reorder and transfer");
+        unified.slots.setSelectedId(1, sendNotificationSync);
+        unified.setSize(300, unified.preferredHeight());
+        Button *openButton = nullptr, *trash = nullptr;
+        std::function<void(Component &)> inspectRow = [&](Component &c)
+        {
+            for (auto *child : c.getChildren())
+            {
+                if (auto *button = dynamic_cast<IconButton *>(child);
+                    button && button->isVisible() && button->renderedIcon() == ActionIcon::openPlugin)
+                    openButton = button;
+                inspectRow(*child);
+            }
+        };
+        inspectRow(*orderedRows());
+        require(openButton, "Hosted row has an editor launcher");
+        for (auto *child : openButton->getParentComponent()->getChildren())
+            if (auto *button = dynamic_cast<IconButton *>(child);
+                button && button->renderedIcon() == ActionIcon::trash)
+                trash = button;
+        require(trash && trash->isVisible() && trash->getX() >= openButton->getRight() &&
+                    trash->getRight() == trash->getParentWidth() - 2,
+                "Delete is right of live editor");
+        {
+            auto out = root.getChildFile("ordered-inserts.png").createOutputStream();
+            sp::ui::LookAndFeel look;
+            unified.setLookAndFeel(&look);
+            auto shot = unified.createComponentSnapshot(unified.getLocalBounds(), true, 2.0f);
+            unified.setLookAndFeel(nullptr);
+            Image preview(Image::RGB, shot.getWidth(), shot.getHeight(), true);
+            Graphics g(preview);
+            g.fillAll(sp::ui::surface);
+            g.drawImageAt(shot, 0, 0);
+            require(out && PNGImageFormat().writeImageToStream(preview, *out),
+                    "Render actual insert controls for visual review");
+        }
+        auto clickTrash = trash->onClick;
+        clickTrash();
+        auto &chain = rackSession.document.original.layers[1].inserts;
+        require(chain.hosted.slots.empty() && chain.stock.size() == 1 &&
+                    resolvedInsertOrder(chain).size() == 1,
+                "Delete targets the clicked slot even with a different selected effect");
+        rackSession.undo();
+        require(rackSession.document.original.layers[1].inserts.hosted.slots.size() == 1,
+                "One undo restores the removed plug-in");
         rackSession.edit("QA clear rack",
                          [&](auto &d)
                          {

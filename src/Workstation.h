@@ -820,6 +820,7 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
             }});
         };
         editAction("New audio track", [](auto &v) { v.newAudioTrack(); });
+        editAction(juce::String::fromUTF8("Import MIDI file…"), [](auto &v) { v.importMidiFile(); });
         editAction("New MIDI instrument and piano roll", [](auto &v) { v.scoringClip(true); });
         editAction("Open selected MIDI piano roll", [](auto &v) { v.scoringClip(false); });
         editAction("Effects and plug-ins", [](auto &v) { v.showEffects(); });

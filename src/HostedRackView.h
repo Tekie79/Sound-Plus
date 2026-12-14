@@ -25,9 +25,9 @@ class HostedRackView final : public juce::Component
           editorInvoker(std::move(invokeEditor)), scanRoots(std::move(discoveryRoots)),
           scanAudioUnits(discoverAudioUnits)
     {
-        for (auto *c : std::initializer_list<juce::Component *>{
-                 &title, &slots, &add, &remove, &up, &down, &bypass, &rackBypass, &transfer, &savePreset,
-                 &openPreset, &editor, &parameters, &more, &feedback})
+        for (auto *c : std::initializer_list<juce::Component *>{&title, &slots, &add, &remove, &up, &down,
+                                                                &bypass, &rackBypass, &transfer, &savePreset,
+                                                                &openPreset, &editor, &parameters, &feedback})
             addAndMakeVisible(c);
         title.setText("Inserts", juce::dontSendNotification);
         title.setFont(juce::FontOptions(12.f));
@@ -42,7 +42,6 @@ class HostedRackView final : public juce::Component
             refresh();
         };
         add.onClick = [this] { showChooser(owner); };
-        more.onClick = [this] { showActions(); };
         remove.onClick = [this]
         {
             ++*epoch;
@@ -60,7 +59,7 @@ class HostedRackView final : public juce::Component
         };
         rackBypass.onClick = [this]
         { change(owner, "Bypass external rack", [](auto &rack) { rack.bypass = !rack.bypass; }); };
-        transfer.onClick = [this] { showTransfer(); };
+        transfer.onClick = [this] { showTransfer(owner, selected); };
         editor.onClick = [this] { editNative(); };
         parameters.setToggleable(true);
         parameters.onClick = [this]
@@ -114,6 +113,32 @@ class HostedRackView final : public juce::Component
     std::function<void()> onHeightChange;
     std::function<void(const Owner &, const juce::String &, int)> onReorder;
     std::function<std::pair<int, int>(const Owner &, const juce::String &)> chainPosition;
+    void performEditorAction(const juce::String &layer, const juce::String &id, InsertEditorAction action)
+    {
+        Owner source{session.document.id, session.document.activeVariation, isMaster ? juce::String() : layer,
+                     session.documentGeneration()};
+        auto *rack = find(source);
+        if ((layer == "master") != isMaster || session.takeBusy() ||
+            session.document.activeTake.isNotEmpty() || !rack ||
+            std::none_of(rack->slots.begin(), rack->slots.end(), [&](auto &slot) { return slot.id == id; }))
+            return;
+        if (action == InsertEditorAction::save || action == InsertEditorAction::load)
+        {
+            juce::Process::makeForegroundProcess();
+            preset(action == InsertEditorAction::save, source, id);
+        }
+        else if (!layer.startsWith("instrument:"))
+        {
+            if (action == InsertEditorAction::transfer)
+            {
+                juce::Process::makeForegroundProcess();
+                showTransfer(source, id);
+            }
+            else if (onReorder &&
+                     (action == InsertEditorAction::earlier || action == InsertEditorAction::later))
+                onReorder(source, id, action == InsertEditorAction::earlier ? -1 : 1);
+        }
+    }
     void openSelectedEditor()
     {
         editNative();
@@ -309,17 +334,21 @@ class HostedRackView final : public juce::Component
         title.setVisible(!embedded);
         slots.setVisible(!embedded && has);
         add.setVisible(!embedded);
-        for (auto *b : {&remove, &up, &down, &rackBypass, &transfer, &savePreset, &openPreset})
-            b->setVisible(false);
-        bypass.setVisible(has && !embedded);
-        editor.setVisible(has && !embedded);
-        for (auto *b : {&parameters, &more})
-            b->setVisible(has);
-        more.setEnabled(has && editable);
+        const bool instrument = owner.layer.startsWith("instrument:");
+        for (auto *b : {&remove, &bypass, &editor})
+            b->setVisible(has && !embedded);
+        for (auto *b : {&up, &down, &transfer})
+            b->setVisible(has && expanded && !instrument);
+        rackBypass.setVisible(has && expanded && !instrument &&
+                              (rack->bypass || (!onReorder && rack->slots.size() > 1)));
+        savePreset.setVisible(has && expanded);
+        openPreset.setVisible(has && expanded);
+        parameters.setVisible(has);
         parameters.setEnabled(has);
         parameters.setToggleState(expanded, juce::dontSendNotification);
-        parameters.setButtonText(expanded ? "Hide external insert parameters"
-                                          : "Show external insert parameters");
+        parameters.setButtonText("Plug-in controls");
+        parameters.setTooltip(expanded ? "Hide plug-in controls" : "Show plug-in controls");
+        parameters.setLabelVisible(!expanded);
         parameterViewport.setVisible(expanded && !sliders.isEmpty());
         if (session.liveInsertProblem(selected).isNotEmpty())
             feedback.setText(juce::String::fromUTF8("Unavailable · use editor to reconnect"), juce::dontSendNotification);
@@ -336,7 +365,8 @@ class HostedRackView final : public juce::Component
     int preferredHeight() const
     {
         return (embedded ? 0 : 50) + (selected.isNotEmpty() ? 32 : 0) +
-               (feedback.getText().isNotEmpty() ? 24 : 0) +
+               (selected.isNotEmpty() && expanded && !embedded ? 32 : 0) +
+               (feedback.getText().isNotEmpty() && (expanded || selected.isEmpty()) ? 24 : 0) +
                (selected.isNotEmpty() && expanded && !sliders.isEmpty() ? 132 : 0);
     }
     void resized() override
@@ -352,11 +382,26 @@ class HostedRackView final : public juce::Component
         if (selected.isNotEmpty())
         {
             auto row = r.removeFromTop(32);
-            for (auto *b : {&bypass, &editor, &parameters, &more})
-                if (b->isVisible())
-                    b->setBounds(row.removeFromLeft(32).reduced(2));
+            if (!embedded)
+            {
+                bypass.setBounds(row.removeFromLeft(32).reduced(2));
+                remove.setBounds(row.removeFromRight(32).reduced(2));
+                editor.setBounds(row.removeFromRight(32).reduced(2));
+            }
+            parameters.setBounds(row.removeFromLeft(expanded ? 32 : 144).reduced(2));
+            if (expanded)
+            {
+                if (!embedded)
+                    row = r.removeFromTop(32);
+                for (auto *b : {&down, &up, &transfer, &rackBypass, &openPreset, &savePreset})
+                    if (b->isVisible())
+                        b->setBounds(row.removeFromRight(32).reduced(2));
+            }
+            else
+                feedback.setBounds(row);
         }
-        feedback.setBounds(r.removeFromTop(feedback.getText().isNotEmpty() ? 24 : 0));
+        if (selected.isEmpty() || expanded)
+            feedback.setBounds(r.removeFromTop(feedback.getText().isNotEmpty() ? 24 : 0));
         parameterViewport.setBounds(r);
         int width = std::max(80, r.getWidth() - 14);
         parameterContent.setSize(width, sliders.size() * 46);
@@ -431,8 +476,7 @@ class HostedRackView final : public juce::Component
         savePreset{"Save insert preset", ActionIcon::save},
         openPreset{"Open insert preset", ActionIcon::open},
         editor{"Open or focus live editor", ActionIcon::openPlugin},
-        parameters{"Show external insert parameters", ActionIcon::chevron},
-        more{"Effect actions", ActionIcon::more};
+        parameters{"Show external insert parameters", ActionIcon::chevron};
     juce::Viewport parameterViewport;
     juce::Component parameterContent;
     std::vector<std::function<void()>> sliderEnds;
@@ -631,10 +675,21 @@ class HostedRackView final : public juce::Component
             file = exe.getParentDirectory().getParentDirectory().getChildFile("Helpers/SoundPlusPlugin");
         return file;
     }
+    DesignTrack *instrumentTarget(const Owner &target)
+    {
+        if (!target.layer.startsWith("instrument:") || target.generation != session.documentGeneration() ||
+            target.document != session.document.id || target.variation != session.document.activeVariation)
+            return nullptr;
+        auto *track = findTrack(session.document.activeMix(), target.layer.substring(11));
+        return track && track->kind == TrackKind::midiInstrument ? track : nullptr;
+    }
     void load(Owner target, juce::var plugin)
     {
-        if (!find(target))
+        auto *instrument = instrumentTarget(target);
+        if (!instrument && !find(target))
             return;
+        const auto previous =
+            instrument && instrument->instrument ? instrument->instrument->id : juce::String();
         auto layout = bus(target);
         auto rate = session.document.sampleRate;
         auto exe = helper();
@@ -644,7 +699,7 @@ class HostedRackView final : public juce::Component
         juce::Component::SafePointer<HostedRackView> safe(this);
         feedback.setText("Loading effect...", juce::dontSendNotification);
         worker.submit(
-            [safe, target, plugin, layout, rate, exe, folder, serial, gate]
+            [safe, target, plugin, layout, rate, exe, folder, serial, gate, previous]
             {
                 juce::var settings;
                 juce::String failure;
@@ -670,27 +725,62 @@ class HostedRackView final : public juce::Component
                     failure = e.what();
                 }
                 juce::MessageManager::callAsync(
-                    [safe, target, settings, failure, gate, serial]
+                    [safe, target, settings, failure, gate, serial, previous, layout, rate]
                     {
-                        if (!safe || gate->load() != serial || !safe->find(target))
+                        if (!safe || gate->load() != serial)
+                            return;
+                        auto *track = safe->instrumentTarget(target);
+                        auto *rack = safe->find(target);
+                        if ((!track && !rack) || safe->bus(target) != layout ||
+                            safe->session.document.sampleRate != rate)
+                            return;
+                        if (track && (track->instrument ? track->instrument->id : juce::String()) != previous)
                             return;
                         if (failure.isNotEmpty())
                         {
                             safe->showFeedback(target, failure);
+                            if (track)
+                            {
+                                safe->session.message = "Instrument unchanged. " + failure;
+                                if (safe->session.onChange)
+                                    safe->session.onChange();
+                            }
                             return;
                         }
-                        const auto newSlot = juce::Uuid().toString();
-                        safe->change(target, "Add external insert",
-                                     [&](auto &rack)
-                                     {
-                                         if (target.layer.startsWith("instrument:"))
-                                             rack.slots.clear();
-                                         if (rack.slots.size() < 8)
-                                             rack.slots.push_back(
-                                                 {newSlot, juce::JSON::toString(settings, true), false});
-                                     });
-                        safe->session.openLiveEditor(newSlot);
-                        safe->showFeedback(target, "Live");
+                        HostedSlot slot{juce::Uuid().toString(), juce::JSON::toString(settings, true), false};
+                        if (track)
+                        {
+                            safe->session.edit("Load MIDI instrument",
+                                               [&](auto &d)
+                                               {
+                                                   InstrumentSlot replacement;
+                                                   replacement.version = 1;
+                                                   replacement.format =
+                                                       settings["plugin"]["format"].toString();
+                                                   replacement.identifier =
+                                                       settings["plugin"]["id"].toString();
+                                                   auto &hosted = replacement.hostedInstrument.hosted;
+                                                   hosted.instrument = true;
+                                                   hosted.slots.push_back(slot);
+                                                   track->instrument = std::move(replacement);
+                                                   d.activeMix().midiEnabled = true;
+                                               });
+                            safe->refresh();
+                        }
+                        else
+                            safe->change(target, "Add external insert",
+                                         [&](auto &chain)
+                                         {
+                                             if (chain.slots.size() < 8)
+                                                 chain.slots.push_back(slot);
+                                         });
+                        if (auto *updated = safe->find(target);
+                            updated && std::any_of(updated->slots.begin(), updated->slots.end(),
+                                                   [&](auto &s) { return s.id == slot.id; }))
+                        {
+                            bool live = safe->session.openLiveEditor(slot.id);
+                            safe->showFeedback(target, live ? "Live" : "Loaded · editor unavailable");
+                        }
                     });
             });
     }
@@ -1113,10 +1203,8 @@ class HostedRackView final : public juce::Component
                     });
             });
     }
-    void showTransfer()
+    void showTransfer(Owner source, juce::String id)
     {
-        auto source = owner;
-        auto id = selected;
         juce::PopupMenu menu;
         std::vector<juce::String> ids{juce::String()};
         juce::StringArray names{"Master"};
@@ -1139,7 +1227,8 @@ class HostedRackView final : public juce::Component
         }
         juce::Component::SafePointer<HostedRackView> safe(this);
         menu.showMenuAsync(
-            juce::PopupMenu::Options().withTargetComponent(more),
+            juce::PopupMenu::Options().withTargetComponent(
+                transfer.isShowing() ? static_cast<juce::Component *>(&transfer) : this),
             [safe, source, id, ids](int choice)
             {
                 if (!safe || !safe->find(source) || choice <= 0 || (size_t)((choice - 1) / 2) >= ids.size())
@@ -1151,83 +1240,6 @@ class HostedRackView final : public juce::Component
             });
     }
     PresetChooser presetChooser;
-    juce::PopupMenu actionMenu()
-    {
-        auto target = owner;
-        auto id = selected;
-        juce::Component::SafePointer<HostedRackView> safe(this);
-        juce::PopupMenu menu;
-        menu.addItem(juce::PopupMenu::Item("Save preset...")
-                         .setID(1)
-                         .setEnabled(savePreset.isEnabled())
-                         .setAction(
-                             [safe, target, id]
-                             {
-                                 if (safe)
-                                     safe->preset(true, target, id);
-                             }));
-        menu.addItem(juce::PopupMenu::Item("Load preset...")
-                         .setID(2)
-                         .setEnabled(openPreset.isEnabled())
-                         .setAction(
-                             [safe, target, id]
-                             {
-                                 if (safe)
-                                     safe->preset(false, target, id);
-                             }));
-        menu.addItem(3, juce::String::fromUTF8("Copy / move…"), transfer.isEnabled());
-        menu.addSeparator();
-        menu.addItem(4, "Move earlier", up.isEnabled());
-        menu.addItem(5, "Move later", down.isEnabled());
-        if (auto *rack = find(target); rack && ((!onReorder && rack->slots.size() > 1) || rack->bypass))
-            menu.addItem(6, rack->bypass ? "Enable legacy plug-in group" : "Bypass plug-in effects",
-                         rackBypass.isEnabled(), rackBypass.getToggleState());
-        menu.addSeparator();
-        menu.addItem(7, "Remove effect", remove.isEnabled());
-        return menu;
-    }
-    void showActions()
-    {
-        const auto target = owner;
-        const auto id = selected;
-        auto menu = actionMenu();
-        juce::Component::SafePointer<HostedRackView> safe(this);
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(more),
-                           [safe, target, id](int choice)
-                           {
-                               if (choice == 1 || choice == 2)
-                                   return;
-                               if (!safe || safe->owner.document != target.document ||
-                                   safe->owner.variation != target.variation ||
-                                   safe->owner.layer != target.layer ||
-                                   safe->owner.generation != target.generation || safe->selected != id)
-                                   return;
-                               switch (choice)
-                               {
-                               case 1:
-                                   safe->preset(true, target, id);
-                                   break;
-                               case 2:
-                                   safe->preset(false, target, id);
-                                   break;
-                               case 3:
-                                   safe->showTransfer();
-                                   break;
-                               case 4:
-                                   safe->move(-1);
-                                   break;
-                               case 5:
-                                   safe->move(1);
-                                   break;
-                               case 6:
-                                   safe->rackBypass.onClick();
-                                   break;
-                               case 7:
-                                   safe->remove.onClick();
-                                   break;
-                               }
-                           });
-    }
     void editNative()
     {
         if (!editorInvoker)

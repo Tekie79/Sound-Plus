@@ -60,6 +60,7 @@ class DesignSession final : public juce::Component, private juce::Timer
     std::vector<DesignRecovery> recoveries;
     std::set<juce::String> selectedIds;
     std::function<void()> onChange, onBeforePlay;
+    std::function<void(const juce::String &, const juce::String &, InsertEditorAction)> onEditorAction;
     bool dirty = false, working = false;
     std::atomic<bool> rendering{false};
     std::atomic<double> renderProgress{0};
@@ -295,6 +296,8 @@ class DesignSession final : public juce::Component, private juce::Timer
     void cancelRender();
     void selectLayer(const juce::String &, bool additive = false);
     void selectMidiClip(const juce::String &);
+    void importMidi(const juce::StringArray &files, const juce::String &track, int64_t frame);
+    std::function<void(const juce::String &)> onMidiImported;
     void assignSampler(const juce::String &track, const juce::File &, bool alternate = false,
                        int64_t first = 0, int64_t last = 0, std::optional<Asset> catalogSource = {});
     void selectVariation(const juce::String &);

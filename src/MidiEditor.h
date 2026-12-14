@@ -3,6 +3,7 @@
 #include "UIComponents.h"
 namespace sp
 {
+class HostedRackView;
 class MidiEditor final : public juce::Component
 {
   public:
@@ -10,6 +11,8 @@ class MidiEditor final : public juce::Component
     ~MidiEditor() override;
     void open(const juce::String &, bool focus = true);
     void refresh();
+    void fitNotes();
+    void chooseMidi(const juce::String &track);
     void instrument(const juce::String &, juce::Component &anchor);
     std::function<void()> onClose;
     void paint(juce::Graphics &) override;
@@ -56,6 +59,8 @@ class MidiEditor final : public juce::Component
         }
     } look;
     juce::Label title;
+    IconButton fit{"Fit MIDI notes", ActionIcon::fit};
+    IconButton importButton{"Import MIDI file", ActionIcon::open};
     IconButton actions{"Notes", ActionIcon::noteTools, true};
     void noteMenu();
     void selectionSummary();
@@ -65,6 +70,7 @@ class MidiEditor final : public juce::Component
         quantizeButton{"Quantize selected notes", ActionIcon::snap},
         zoomIn{"Zoom piano roll in", ActionIcon::zoom}, zoomOut{"Zoom piano roll out", ActionIcon::zoomOut};
     std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<HostedRackView> instrumentBrowser;
     bool valid() const;
     const MidiClip *model() const;
     int64_t tick(float) const;

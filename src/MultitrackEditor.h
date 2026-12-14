@@ -15,7 +15,7 @@ class MultitrackEditor final : public juce::Component,
     SnapSettings snapping;
     bool audibleScrub = false;
     std::function<void()> onRowsChanged;
-    std::function<void(const juce::String &)> onOpenMidi, onInstrument;
+    std::function<void(const juce::String &)> onOpenMidi, onInstrument, onImportMidi;
     std::function<bool(const juce::KeyPress &)> onCommand;
     void openSurroundPanner(const juce::String &);
     void closeSurroundPanner();

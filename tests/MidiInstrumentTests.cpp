@@ -1,4 +1,6 @@
 #include "HostedRack.h"
+#include "HostedRackView.h"
+#include <CoreFoundation/CoreFoundation.h>
 #include "PluginProcessing.h"
 #include "DesignAudio.h"
 #include "TrackModel.h"
@@ -163,6 +165,50 @@ void runMidiInstrumentTests(const juce::File &base, const juce::File &app, const
     d.original.layout = sp::channelLayout("stereo-v1");
     d.original.masterDb = 0;
     auto owner = sp::addTrack(d.original, sp::TrackKind::midiInstrument);
+    {
+        sp::DesignSessionServices services;
+        services.timers = services.automaticRecovery = false;
+        services.resolve = [](auto &) {};
+        sp::DesignSession session(root.getChildFile("ui/catalog.sqlite"), services);
+        session.document = d;
+        auto layer = "instrument:" + owner;
+        sp::HostedRackView view(session, false, root.getChildFile("ui/registry.json"), false, {}, {fixture},
+                                false);
+        view.bind(layer);
+        sp::HostedRackView::Owner target{d.id, d.activeVariation, layer, session.documentGeneration()};
+        auto waitFor = [&](auto predicate)
+        {
+            auto end = juce::Time::getMillisecondCounterHiRes() + 20000;
+            while (!predicate() && juce::Time::getMillisecondCounterHiRes() < end)
+                CFRunLoopRunInMode(kCFRunLoopDefaultMode, .005, false);
+            return predicate();
+        };
+        auto current = [&]() -> auto &
+        { return sp::findTrack(session.document.original, owner)->instrument; };
+        auto chooser = view.createChooserFor(target);
+        check(waitFor([&] { return chooser->insert.isEnabled(); }),
+              "MIDI chooser exposes the compatible VST3");
+        chooser->insert.onClick();
+        chooser.reset();
+        check(waitFor([&] { return current().has_value(); }) &&
+                  current()->identifier == plugin["id"].toString() &&
+                  current()->hostedInstrument.hosted.slots.size() == 1,
+              "Actual chooser can load into an empty instrument after the popup closes");
+        auto before = current()->id;
+        auto cancelled = view.createChooserFor(target);
+        cancelled.reset();
+        check(current()->id == before, "Cancelling the instrument browser keeps the existing instrument");
+        auto invalid = plugin.clone();
+        put(invalid, "path", root.getChildFile("missing.vst3").getFullPathName());
+        auto failure = view.createChooserFor(target);
+        failure->choose(invalid);
+        failure.reset();
+        check(waitFor([&] { return session.message.contains("Instrument unchanged"); }) &&
+                  current()->id == before,
+              "Failed replace preserves the working instrument");
+        session.undo();
+        check(!current(), "One undo returns to the previous empty slot");
+    }
     sp::InstrumentSlot slot;
     slot.version = 1;
     slot.format = plugin["format"].toString();

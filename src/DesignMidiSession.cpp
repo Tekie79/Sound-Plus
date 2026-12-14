@@ -2,8 +2,160 @@
 #include "MidiInput.h"
 #include "TrackModel.h"
 #include "DesignLive.h"
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <deque>
+#include <map>
 namespace sp
 {
+namespace
+{
+// Convert musical positions directly to project ticks. Never round through
+// seconds or apply a file's tempo map to the rest of the project.
+MidiClip readMidiScore(const juce::File &source)
+{
+    juce::FileInputStream input(source);
+    if (!input.openedOk() || input.getTotalLength() <= 0 || input.getTotalLength() > 2 * 1024 * 1024)
+        throw std::runtime_error("Choose a readable MIDI file up to 2 MB");
+    juce::MidiFile file;
+    int format = -1;
+    if (!file.readFrom(input, false, &format) || (format != 0 && format != 1) || file.getTimeFormat() <= 0 ||
+        file.getNumTracks() == 0 || (format == 0 && file.getNumTracks() != 1))
+        throw std::runtime_error("Expected a type 0 or 1 MIDI file with musical ticks (PPQ)");
+    MidiClip clip;
+    clip.name = source.getFileNameWithoutExtension();
+    clip.origin = clip.id;
+    clip.length = 0;
+    for (int track = 0; track < file.getNumTracks(); ++track)
+    {
+        auto &events = *file.getTrack(track);
+        if (events.getNumEvents() == 0 ||
+            !events.getEventPointer(events.getNumEvents() - 1)->message.isEndOfTrackMetaEvent())
+            throw std::runtime_error("Incomplete MIDI track");
+        // FIFO matching also preserves overlapping notes of the same pitch.
+        std::map<std::pair<int, int>, std::deque<size_t>> held;
+        for (auto *event : events)
+        {
+            const auto &msg = event->message;
+            double beat = msg.getTimeStamp() / file.getTimeFormat();
+            if (!std::isfinite(beat) || beat < 0 || beat > 18000)
+                throw std::runtime_error("MIDI score exceeds the project length limit");
+            auto tick = (int64_t)std::llround(beat * midiPpq);
+            clip.length = std::max(clip.length, tick);
+            if (msg.isMetaEvent())
+                continue;
+            if (msg.isNoteOn())
+            {
+                MidiNote n;
+                n.tick = tick;
+                n.channel = msg.getChannel();
+                n.pitch = msg.getNoteNumber();
+                n.velocity = msg.getVelocity();
+                held[{n.channel, n.pitch}].push_back(clip.notes.size());
+                clip.notes.push_back(n);
+            }
+            else if (msg.isNoteOff())
+            {
+                auto &pending = held[{msg.getChannel(), msg.getNoteNumber()}];
+                if (pending.empty())
+                    continue; // redundant all-clear note-off
+                auto &n = clip.notes[pending.front()];
+                pending.pop_front();
+                n.duration = std::max<int64_t>(1, tick - n.tick);
+                n.releaseVelocity = msg.getVelocity();
+                clip.length = std::max(clip.length, n.tick + n.duration);
+            }
+            else if (msg.isController() || msg.isPitchWheel() || msg.isProgramChange())
+            {
+                MidiControl control;
+                control.channel = msg.getChannel();
+                control.tick = tick;
+                control.type = msg.isController() ? "cc" : msg.isPitchWheel() ? "bend" : "program";
+                control.number = msg.isController() ? msg.getControllerNumber() : 0;
+                control.value = msg.isController()   ? msg.getControllerValue()
+                                : msg.isPitchWheel() ? msg.getPitchWheelValue()
+                                                     : msg.getProgramChangeNumber();
+                clip.controls.push_back(control);
+                // The sequencer uses a half-open interval for controllers.
+                clip.length = std::max(clip.length, tick + 1);
+            }
+            if (clip.notes.size() + clip.controls.size() > 8192)
+                throw std::runtime_error("MIDI file exceeds 8192 notes and controllers");
+        }
+        for (auto &entry : held)
+            if (!entry.second.empty())
+                throw std::runtime_error("Incomplete MIDI file. A note has no matching release");
+    }
+    if (clip.notes.empty() && clip.controls.empty())
+        throw std::runtime_error("MIDI file contains no supported notes or controllers");
+    auto byTick = [](auto &a, auto &b) { return a.tick < b.tick; };
+    std::stable_sort(clip.notes.begin(), clip.notes.end(), byTick);
+    std::stable_sort(clip.controls.begin(), clip.controls.end(), byTick);
+    return clip;
+}
+} // namespace
+
+void DesignSession::importMidi(const juce::StringArray &files, const juce::String &track, int64_t frame)
+{
+    if (replacing || files.isEmpty())
+        return;
+    if (files.size() != 1 || !juce::File(files[0]).hasFileExtension("mid;midi"))
+    {
+        message = "Import one MIDI file at a time";
+        notify();
+        return;
+    }
+    protectStartupEdits();
+    auto token = stamp(Operation::import);
+    auto variation = document.activeVariation;
+    working = true;
+    juce::Component::SafePointer<DesignSession> safe(this);
+    enqueue(token,
+            [safe, source = juce::File(files[0]), frame, variation, track]
+            {
+                auto score = readMidiScore(source);
+                return [safe, frame, variation, track, score = std::move(score)]() mutable
+                {
+                    safe->working = !safe->acceptedImports.empty();
+                    if (safe->document.activeVariation != variation)
+                        return;
+                    auto id = score.id;
+                    safe->edit("Import MIDI",
+                               [&](auto &d)
+                               {
+                                   auto &mix = d.activeMix();
+                                   auto owner = track;
+                                   if (owner.isEmpty())
+                                   {
+                                       owner = addTrack(mix, TrackKind::midiInstrument);
+                                       findTrack(mix, owner)->name = score.name;
+                                   }
+                                   auto *destination = findTrack(mix, owner);
+                                   if (!destination || destination->kind != TrackKind::midiInstrument)
+                                       throw std::runtime_error("MIDI destination no longer available");
+                                   score.track = owner;
+                                   score.start =
+                                       midiTick(std::max<int64_t>(0, frame), mix.midiTiming, d.sampleRate);
+                                   mix.midiClips.push_back(std::move(score));
+                                   d.selectedMidiClip = id;
+                                   d.selectedTrack = owner;
+                                   d.selectedLayer.clear();
+                               });
+                    if (auto *c = findMidiClip(safe->document.activeMix(), id))
+                    {
+                        auto *t = findTrack(safe->document.activeMix(), c->track);
+                        safe->message = juce::String((int)c->notes.size()) +
+                                        (c->notes.size() == 1 ? " note" : " notes") +
+                                        " imported at project tempo";
+                        if (!t->instrument || t->instrument->format == "none")
+                            safe->message += ". Load a sample or instrument to hear this track";
+                        safe->selectMidiClip(id);
+                        if (safe->onMidiImported)
+                            safe->onMidiImported(id);
+                    }
+                };
+            });
+}
+
 void DesignSession::configureMidiInput(const juce::String &owner, const juce::String &uid, int channel)
 {
     if (midiBusy())

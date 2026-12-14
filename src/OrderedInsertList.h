@@ -16,7 +16,7 @@ class OrderedInsertList final : public juce::Component
     };
     using Select = std::function<void(InsertRef)>;
     using Move = std::function<void(InsertRef, int)>;
-    Select select, toggle, open;
+    Select select, toggle, open, remove;
     Move move;
     OrderedInsertList()
     {
@@ -93,7 +93,7 @@ class OrderedInsertList final : public juce::Component
         InsertRef dragged;
         Move dragMove;
         IconButton bypass{"Effect enabled", ActionIcon::effectEnabled},
-            editor{"Open live editor", ActionIcon::openPlugin};
+            editor{"Open live editor", ActionIcon::openPlugin}, trash{"Remove insert", ActionIcon::trash};
 
       public:
         Row(OrderedInsertList &owner, int n) : list(owner), index(n)
@@ -102,6 +102,15 @@ class OrderedInsertList final : public juce::Component
             setMouseCursor(juce::MouseCursor::PointingHandCursor);
             addAndMakeVisible(bypass);
             addAndMakeVisible(editor);
+            addAndMakeVisible(trash);
+            trash.onClick = [this]
+            {
+                // Editing the chain may synchronously destroy this row.
+                auto fn = list.remove;
+                auto ref = list.items[(size_t)index].ref;
+                if (fn)
+                    fn(ref);
+            };
             bypass.setToggleable(true);
             bypass.onClick = [this]
             {
@@ -126,11 +135,14 @@ class OrderedInsertList final : public juce::Component
         {
             auto &item = list.items[(size_t)index];
             setTitle(item.name + " insert");
-            setTooltip("Drag to reorder. Option-Up/Down moves this slot; Return opens its controls.");
+            setTooltip(item.name +
+                       "\nDrag to reorder. Option-Up/Down moves this slot; Return opens its controls.");
             bypass.setButtonText(item.name + " enabled");
             bypass.setToggleState(!item.bypass, juce::dontSendNotification);
             bypass.setEnabled(editable);
             bypass.setTooltip(item.bypass ? "Enable effect" : "Bypass effect");
+            trash.setButtonText("Remove " + item.name);
+            trash.setEnabled(editable);
             editor.setVisible(item.ref.kind == InsertKind::hosted);
             editor.setEnabled(editable && !item.unavailable);
             setEnabled(editable);
@@ -139,6 +151,8 @@ class OrderedInsertList final : public juce::Component
         {
             auto r = getLocalBounds().reduced(2);
             bypass.setBounds(r.removeFromLeft(28));
+            trash.setBounds(r.removeFromRight(28));
+            r.removeFromRight(2);
             editor.setBounds(r.removeFromRight(28));
         }
         void paint(juce::Graphics &g) override
@@ -149,7 +163,7 @@ class OrderedInsertList final : public juce::Component
             g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(1), 5);
             g.setColour(item.bypass ? ui::muted : ui::text);
             g.setFont(juce::FontOptions(12.f));
-            auto r = getLocalBounds().reduced(34, 0);
+            auto r = getLocalBounds().reduced(34, 0).withTrimmedRight(editor.isVisible() ? 30 : 0);
             g.drawText(item.name + (item.unavailable ? " · unavailable" : ""), r,
                        juce::Justification::centredLeft, true);
             if (hasKeyboardFocus(false))

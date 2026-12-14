@@ -17,6 +17,7 @@ class LiveInsertSession
         uint64_t incarnation = 0;
         bool native = false, touchOnly = false;
         juce::var evidence;
+        InsertEditorAction editorAction = InsertEditorAction::none;
     };
     using Receiver = std::function<void(Capture)>;
     LiveInsertSession(juce::File, Receiver, std::function<void(juce::String)>);

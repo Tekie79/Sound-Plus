@@ -97,10 +97,18 @@ DesignerView::DesignerView(const juce::File &catalog, AudioClient &client, juce:
     tracks->onCommand = [this](auto &key) { return commandKey(key); };
     tracks->onOpenMidi = [this](const auto &id)
     {
+        if (mixerOpen && getHeight() - mixerHeight < 610)
+            mixerOpen = false;
         midiEditorOpen = true;
         resized();
         midiEditor->open(id);
     };
+    session.onMidiImported = [safe = juce::Component::SafePointer<DesignerView>(this)](const auto &id)
+    {
+        if (safe && !safe->performMode)
+            safe->tracks->onOpenMidi(id);
+    };
+    tracks->onImportMidi = [this](const auto &id) { midiEditor->chooseMidi(id); };
     tracks->onInstrument = [this](const auto &id) { midiEditor->instrument(id, addTrackButton); };
     tracks->onRowsChanged = [this]
     {
@@ -735,6 +743,15 @@ DesignerView::DesignerView(const juce::File &catalog, AudioClient &client, juce:
     trackRack->onHeightChange = [this] { layoutInspector(); };
     masterRack->onHeightChange = [this] { layoutInspector(); };
     masterRack->setBounds(8, inspectorY, 306, 280);
+    session.onEditorAction = [safe = juce::Component::SafePointer<DesignerView>(this)](
+                                 const auto &owner, const auto &id, InsertEditorAction action)
+    {
+        if (!safe)
+            return;
+        auto &rack = owner == "master" ? safe->masterRack : safe->trackRack;
+        if (rack->external)
+            rack->external->performEditorAction(owner, id, action);
+    };
     inspectorY += 288;
     section("MASTER");
     auto *master = new juce::Slider();
@@ -795,6 +812,8 @@ DesignerView::~DesignerView()
     poolReview.reset();
     poolPopover.reset();
     session.onChange = {};
+    session.onMidiImported = {};
+    session.onEditorAction = {};
     stopTimer();
     canvasViewport.setViewedComponent(nullptr, false);
     inspectorViewport.setViewedComponent(nullptr, false);
@@ -1848,7 +1867,10 @@ void DesignerView::itemDropped(const SourceDetails &details)
 bool DesignerView::isInterestedInFileDrag(const juce::StringArray &files)
 {
     return !files.isEmpty() && std::all_of(files.begin(), files.end(),
-                                           [](auto &path) { return supportedExtension(juce::File(path)); });
+                                           [](auto &path) {
+                                               return supportedExtension(juce::File(path)) ||
+                                                      juce::File(path).hasFileExtension("mid;midi");
+                                           });
 }
 void DesignerView::fileDragMove(const juce::StringArray &, int x, int y)
 {
@@ -1862,7 +1884,11 @@ void DesignerView::filesDropped(const juce::StringArray &files, int x, int y)
 {
     auto frame = canvas->frameAt(canvas->getLocalPoint(this, juce::Point<int>(x, y)).x);
     canvas->setDropGhost({});
-    session.addExternals(files, frame);
+    if (std::any_of(files.begin(), files.end(),
+                    [](auto &path) { return juce::File(path).hasFileExtension("mid;midi"); }))
+        session.importMidi(files, {}, frame);
+    else
+        session.addExternals(files, frame);
     canvas->grabKeyboardFocus();
 }
 void DesignerView::showInputRecordingOptions()
@@ -2149,6 +2175,12 @@ void DesignerView::showEffects()
     effectsPage.onClick();
     resized();
 }
+void DesignerView::importMidiFile()
+{
+    const auto &d = session.document;
+    auto *t = findTrack(d.activeMix(), d.selectedTrack);
+    midiEditor->chooseMidi(t && t->kind == TrackKind::midiInstrument ? t->id : juce::String());
+}
 void DesignerView::scoringClip(bool create)
 {
     auto &d = session.document;
@@ -2183,6 +2215,7 @@ void DesignerView::projectToolsMenu()
     menu.addItem(9, "Takes");
     menu.addItem(10, "Export settings");
     menu.addItem(11, "Import audio");
+    menu.addItem(15, juce::String::fromUTF8("Import MIDI file…"), !performMode);
     menu.addSeparator();
     menu.addItem(12, "Collect project...");
     menu.addItem(13, "Open collected project...");
@@ -2208,6 +2241,9 @@ void DesignerView::projectToolsMenu()
             juce::CallOutBox::launchAsynchronously(safe->makeRenderPanel(), safe->projectTools.getBounds(), safe);
             break;
         case 11: safe->chooseFile(0); break;
+        case 15:
+            safe->importMidiFile();
+            break;
         case 12:
             safe->chooseFile(6);
             break;

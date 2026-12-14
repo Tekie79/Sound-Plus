@@ -1,6 +1,7 @@
 #pragma once
 #include "UIComponents.h"
 #include "HostedTouchCapture.h"
+#include "InsertEditorBar.h"
 #include <deque>
 #include <mutex>
 // Included by the isolated service after restore/describe helpers are defined.
@@ -221,16 +222,36 @@ template <class Slot> class RackLiveUI : private AudioProcessorListener
                 });
         }
     }
+    // Snapshot delivery may coalesce several clicks. Keep a small sequence
+    // history on the message thread so the host can consume each click once.
+    Array<var> editorActions;
+    int64 actionSequence = 0;
     struct Window final : DocumentWindow
     {
-        Window(const String &name) : DocumentWindow(name, sp::ui::surface, DocumentWindow::closeButton)
+        Window(const String &name, bool instrument, sp::InsertEditorBar::Dispatch send)
+            : DocumentWindow(name, sp::ui::surface, DocumentWindow::closeButton)
         {
             setUsingNativeTitleBar(true);
             setAlwaysOnTop(true);
+            setMenuBarComponent(new sp::InsertEditorBar(instrument,
+                                                        [this, send = std::move(send)](auto action)
+                                                        {
+                                                            // File panels and transfer menus belong to the
+                                                            // host process. A floating plug-in must not sit
+                                                            // over the host's Save/Cancel buttons.
+                                                            if (action == sp::InsertEditorAction::save ||
+                                                                action == sp::InsertEditorAction::load ||
+                                                                action == sp::InsertEditorAction::transfer)
+                                                                setAlwaysOnTop(false);
+                                                            send(action);
+                                                        }));
         }
         std::function<void()> finishTouch;
         void activeWindowStatusChanged() override
         {
+            DocumentWindow::activeWindowStatusChanged();
+            if (isActiveWindow() && !isAlwaysOnTop())
+                setAlwaysOnTop(true);
             if (!isActiveWindow() && finishTouch)
                 finishTouch();
         }
@@ -360,6 +381,8 @@ template <class Slot> class RackLiveUI : private AudioProcessorListener
                 for (auto &[id, window] : windows)
                     visible |= window->isVisible();
                 put(record, "editorVisible", visible);
+                if (!editorActions.isEmpty())
+                    put(record, "editorActions", editorActions);
                 exchange.heartbeatTicks = Time::getHighResolutionTicks();
             });
         if (!coherent)
@@ -394,7 +417,10 @@ template <class Slot> class RackLiveUI : private AudioProcessorListener
         publishedNative = nativeSequence;
         sp::saveProcessingJson(directory.getChildFile("state.json"), record);
         if (checkpoint)
+        {
+            record.getDynamicObject()->removeProperty("editorActions");
             sp::saveProcessingJson(directory.getChildFile("checkpoint.json"), record);
+        }
         return true;
     }
 
@@ -690,12 +716,24 @@ template <class Slot> class RackLiveUI : private AudioProcessorListener
                                 auto *editor = effect.hasEditor() ? effect.createEditorIfNeeded() : nullptr;
                                 if (!editor)
                                     editor = new GenericAudioProcessorEditor(effect);
-                                auto window = std::make_unique<Window>(effect.getName() + " · " +
-                                                                       job["binding"]["label"].toString());
+                                auto window = std::make_unique<Window>(
+                                    effect.getName() + " · " + job["binding"]["label"].toString(),
+                                    job["binding"]["owner"].toString().startsWith("instrument:"),
+                                    [this, id](sp::InsertEditorAction action)
+                                    {
+                                        auto request = obj();
+                                        put(request, "slot", id);
+                                        put(request, "sequence", ++actionSequence);
+                                        put(request, "action", (int)action);
+                                        if (editorActions.size() >= 16)
+                                            editorActions.remove(0);
+                                        editorActions.add(request);
+                                        pendingCapture = true;
+                                    });
                                 window->finishTouch = [this] { endActiveTouch(); };
                                 window->setContentOwned(editor, true);
                                 window->setResizable(editor->isResizable(), false);
-                                window->centreWithSize(editor->getWidth(), editor->getHeight());
+                                window->centreWithSize(window->getWidth(), window->getHeight());
                                 windows[id] = std::move(window);
                             }
                             windows[id]->setVisible(true);

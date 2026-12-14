@@ -51,17 +51,17 @@ for (size_t n = beforeGenerated; n < session.document.variations.size(); ++n)
     require(std::abs(gainOf(session.document.variations[n].mix.layers[0].inserts.hosted) - .395) < 1e-6,
             "Every generated candidate retains latest captured external state");
 verifyFresh(session.document.variations.back().mix.layers[0].inserts.hosted, .395);
-auto presetFile = work.getChildFile("Actual Effect actions menu.soundplus-insert");
+auto presetFile = work.getChildFile("Actual plug-in panel.soundplus-insert");
 nativePending(402, .415);
-require(LiveCorrectionTestAccess::savePresetMenu(actualView, layer.id, presetFile),
-        "Actual visible Effect actions menu supplies the Save preset action");
-require(!presetFile.existsAsFile(), "Visible preset menu cannot write pre-capture settings");
+require(LiveCorrectionTestAccess::savePresetPanel(actualView, layer.id, presetFile),
+        "Expanded plug-in panel supplies the Save preset action");
+require(!presetFile.existsAsFile(), "Visible preset button cannot write pre-capture settings");
 captureHold.deleteFile();
 wait([&] { return presetFile.existsAsFile(); },
-     "Visible Save preset menu completes after held native capture");
+     "Visible Save preset button completes after held native capture");
 auto preset = loadProcessingJson(presetFile)["settings"];
 require(std::abs((double)preset["parameters"][0]["value"] - .415) < 1e-6,
-        "Saved menu preset contains latest native settings");
+        "Saved panel preset contains latest native settings");
 HostedRack presetRack;
 presetRack.slots = {{Uuid().toString(), JSON::toString(preset, true), false}};
 verifyFresh(presetRack, .415);

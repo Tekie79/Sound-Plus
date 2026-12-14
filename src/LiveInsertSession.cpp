@@ -16,7 +16,7 @@ struct LiveInsertSession::Entry
     juce::String lastCapture, pendingSettings;
     juce::var lastState;
     bool failed = false, editorVisible = false;
-    int64_t lastNative = 0;
+    int64_t lastNative = 0, lastEditorAction = 0;
     double touchDelivery = 0;
     juce::String touchParameter, touchOwner;
     uint64_t touchAck = 0;
@@ -425,6 +425,21 @@ void LiveInsertSession::run()
                     allCaptured = false;
                     continue;
                 }
+                if (auto *requests = state["editorActions"].getArray())
+                    for (const auto &request : *requests)
+                    {
+                        const auto sequence = (juce::int64)request["sequence"];
+                        if (sequence <= e.lastEditorAction || request["slot"].toString() != e.binding.slot)
+                            continue;
+                        e.lastEditorAction = sequence;
+                        auto action = (int)request["action"];
+                        if (editorsSuspended.load() || action < (int)InsertEditorAction::save ||
+                            action > (int)InsertEditorAction::later)
+                            continue;
+                        auto capture = e.binding;
+                        capture.editorAction = (InsertEditorAction)action;
+                        juce::MessageManager::callAsync([callback = receive, capture] { callback(capture); });
+                    }
                 e.lastState = state;
                 if ((uint64_t)(juce::int64)state["captureSequence"] < captureTicket)
                     allCaptured = false;

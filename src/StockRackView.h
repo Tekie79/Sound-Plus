@@ -26,8 +26,8 @@ class StockRackView final : public juce::Component
     StockRackView(DesignSession &s, bool master, juce::File registry = {}) : session(s), isMaster(master)
     {
         for (auto *c :
-             std::initializer_list<juce::Component *>{&heading, &slots, &add, &remove, &up, &down, &bypass,
-                                                      &all, &transfer, &reset, &lockSlot, &parameters, &more})
+             std::initializer_list<juce::Component *>{&heading, &slots, &add, &up, &down, &bypass, &all,
+                                                      &transfer, &reset, &lockSlot, &parameters, &presets})
             addAndMakeVisible(c);
         addAndMakeVisible(orderedList);
         addAndMakeVisible(nativePanel);
@@ -184,8 +184,6 @@ class StockRackView final : public juce::Component
                                    });
             ui::ChoiceBrowser::show(std::move(panel), add);
         };
-        remove.onClick = [this]
-        { editSlot("Remove insert", [](auto &fx, size_t i) { fx.erase(fx.begin() + (int)i); }); };
         up.onClick = [this] { move(-1); };
         down.onClick = [this] { move(1); };
         bypass.setToggleable(true);
@@ -213,7 +211,7 @@ class StockRackView final : public juce::Component
                      });
         };
         transfer.onClick = [this] { showTransfer(); };
-        more.onClick = [this] { showActions(); };
+        presets.onClick = [this] { showPresets(); };
         parameters.setToggleable(true);
         parameters.onClick = [this] { setParametersExpanded(!expanded); };
         for (int i = 0; i < 4; ++i)
@@ -527,6 +525,20 @@ class StockRackView final : public juce::Component
                                                 e.bypass = !e.bypass;
                                 });
         };
+        orderedList.remove = [safe, target](InsertRef ref)
+        {
+            if (safe)
+                safe->editChain(target, "Remove insert",
+                                [&](auto &c)
+                                {
+                                    auto matches = [&](auto &slot) { return slot.id == ref.id; };
+                                    if (ref.kind == InsertKind::stock)
+                                        std::erase_if(c.stock, matches);
+                                    else
+                                        std::erase_if(c.hosted.slots, matches);
+                                    normaliseInsertChain(c);
+                                });
+        };
         orderedList.open = [safe, target](InsertRef ref)
         {
             if (!safe || !safe->rack(target))
@@ -542,15 +554,14 @@ class StockRackView final : public juce::Component
                               externalSelected ? selectedExternalSlot : selectedSlot},
                              editable);
         add.setLabelVisible(slots.getNumItems() == 0);
-        for (auto *button : {&remove, &up, &down, &all, &transfer, &reset, &lockSlot})
-            button->setVisible(false);
+        for (auto *button : {&up, &down, &transfer, &reset, &lockSlot})
+            button->setVisible(effect && expanded);
         bypass.setVisible(false);
-        for (auto *button : {&parameters, &more})
-            button->setVisible(effect != nullptr);
-        more.setEnabled(editable && effect);
+        parameters.setVisible(effect != nullptr);
+        presets.setVisible(effect && expanded && effect->nativeVersion);
+        presets.setEnabled(editable);
         if (external)
             external->setVisible(externalSelected);
-        remove.setEnabled(editable && effect);
         auto order = chain ? resolvedInsertOrder(*chain) : std::vector<InsertRef>{};
         auto pos = std::find(order.begin(), order.end(), InsertRef{InsertKind::stock, selectedSlot});
         up.setEnabled(editable && effect && pos != order.end() && pos != order.begin());
@@ -629,7 +640,9 @@ class StockRackView final : public juce::Component
         }
         parameters.setEnabled(effect != nullptr);
         parameters.setToggleState(expanded, juce::dontSendNotification);
-        parameters.setButtonText(expanded ? "Hide stock insert parameters" : "Show stock insert parameters");
+        parameters.setButtonText("Effect controls");
+        parameters.setTooltip(expanded ? "Hide effect controls" : "Show effect controls");
+        parameters.setLabelVisible(!expanded);
         updating = false;
         resized();
         reportHeight();
@@ -650,8 +663,14 @@ class StockRackView final : public juce::Component
         else if (slots.getNumItems())
         {
             row = r.removeFromTop(32);
-            for (auto *b : {&parameters, &more})
-                b->setBounds(row.removeFromLeft(32).reduced(2));
+            parameters.setBounds(row.removeFromLeft(expanded ? 32 : 144).reduced(2));
+            if (expanded)
+            {
+                for (auto *b : {&down, &up, &transfer, &lockSlot, &reset})
+                    b->setBounds(row.removeFromRight(30).reduced(1, 2));
+                presets.setLabelVisible(row.getWidth() >= 90);
+                presets.setBounds(row.reduced(2));
+            }
             if (nativePanel.isVisible())
                 nativePanel.setBounds(r.removeFromTop(nativePanel.preferredHeight()));
             for (int i = 0; expanded && i < parameterCount; ++i)
@@ -681,15 +700,14 @@ class StockRackView final : public juce::Component
     OrderedInsertList orderedList;
     std::unique_ptr<HostedRackView> external;
     ui::SingleLineLabel heading;
-    IconButton add{"Add effect", ActionIcon::addEffect, true}, remove{"Remove insert", ActionIcon::trash},
-        up{"Move insert up", ActionIcon::up}, down{"Move insert down", ActionIcon::down},
-        bypass{"Effect enabled", ActionIcon::effectEnabled},
+    IconButton add{"Add effect", ActionIcon::addEffect, true}, up{"Move insert up", ActionIcon::up},
+        down{"Move insert down", ActionIcon::down}, bypass{"Effect enabled", ActionIcon::effectEnabled},
         all{"Bypass all stock inserts", ActionIcon::processing},
         transfer{"Copy or move insert to another rack", ActionIcon::duplicate},
         reset{"Reset stock preset", ActionIcon::undo};
     IconButton lockSlot{"Lock insert for variations", ActionIcon::lock},
         parameters{"Show stock insert parameters", ActionIcon::chevron},
-        more{"Effect actions", ActionIcon::more};
+        presets{"Presets", ActionIcon::variations, true};
     std::array<IconButton, 4> locks{{{"Lock parameter 1", ActionIcon::lock},
                                      {"Lock parameter 2", ActionIcon::lock},
                                      {"Lock parameter 3", ActionIcon::lock},
@@ -779,37 +797,27 @@ class StockRackView final : public juce::Component
     {
         moveInChain(owner, {InsertKind::stock, selectedSlot}, step, true);
     }
-    void showActions()
+    void showPresets()
     {
         auto target = owner;
         auto id = selectedSlot;
         juce::PopupMenu menu;
-        menu.addItem(1, "Reset effect", reset.isEnabled());
-        menu.addItem(2, "Lock for variations", lockSlot.isEnabled(), lockSlot.getToggleState());
-        menu.addItem(3, juce::String::fromUTF8("Copy / move…"), transfer.isEnabled());
-        menu.addSeparator();
-        menu.addItem(4, "Move earlier", up.isEnabled());
-        menu.addItem(5, "Move later", down.isEnabled());
-        if (auto *fx = rack(target); fx && fx->size() > 1)
-            menu.addItem(6, "Insert chain enabled", all.isEnabled(), all.getToggleState());
         auto *fx = rack(target);
         auto at = fx ? std::find_if(fx->begin(), fx->end(), [&](auto &e) { return e.id == id; })
                      : std::vector<StockEffect>::iterator{};
         if (fx && at != fx->end() && at->nativeVersion)
         {
-            menu.addSeparator();
             menu.addItem(8, juce::String::fromUTF8("Save preset…"));
             menu.addItem(9, juce::String::fromUTF8("Load preset…"));
             auto factory = nativeFactoryPresets(at->type);
-            juce::PopupMenu presets;
+            menu.addSectionHeader("Factory presets");
             for (int i = 0; i < factory.size(); ++i)
-                presets.addItem(20 + i, factory[i]["name"].toString());
-            menu.addSubMenu("Presets", presets);
+                menu.addItem(20 + i, factory[i]["name"].toString());
         }
-        menu.addSeparator();
-        menu.addItem(7, "Remove effect", remove.isEnabled());
+        else
+            return;
         juce::Component::SafePointer<StockRackView> safe(this);
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(more),
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(presets),
                            [safe, target, id](int choice)
                            {
                                if (!safe || safe->owner.document != target.document ||
@@ -829,36 +837,8 @@ class StockRackView final : public juce::Component
                                                   });
                                    return;
                                }
-                               switch (choice)
-                               {
-                               case 8:
-                                   safe->preset(true);
-                                   break;
-                               case 9:
-                                   safe->preset(false);
-                                   break;
-                               case 1:
-                                   safe->reset.onClick();
-                                   break;
-                               case 2:
-                                   safe->lockSlot.onClick();
-                                   break;
-                               case 3:
-                                   safe->showTransfer();
-                                   break;
-                               case 4:
-                                   safe->move(-1);
-                                   break;
-                               case 5:
-                                   safe->move(1);
-                                   break;
-                               case 6:
-                                   safe->all.onClick();
-                                   break;
-                               case 7:
-                                   safe->remove.onClick();
-                                   break;
-                               }
+                               if (choice == 8 || choice == 9)
+                                   safe->preset(choice == 8);
                            });
     }
     void chooseImpulse(bool relink)
@@ -977,7 +957,7 @@ class StockRackView final : public juce::Component
             menu.addItem(2 * i + 2, "Move to " + names[i]);
         }
         juce::Component::SafePointer<StockRackView> safe(this);
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(more),
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(transfer),
                            [safe, source, id, targets](int choice)
                            {
                                if (!safe || choice <= 0 || (size_t)((choice - 1) / 2) >= targets.size() ||

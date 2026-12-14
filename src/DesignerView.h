@@ -34,6 +34,7 @@ class DesignerView final : public juce::Component,
     void saveFromShell() { saveDesign(); }
     void monitorFromShell() { monitorPopup(); }
     void scoringClip(bool create);
+    void importMidiFile();
     void showEffects();
     void newAudioTrack() { tracks->createTrack(TrackKind::audio); }
     void splitAtPlayhead() { tracks->splitSelected(); }

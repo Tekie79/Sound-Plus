@@ -824,9 +824,9 @@ void MultitrackEditor::trackMenu(const juce::String &id, const juce::PopupMenu::
         m.addSeparator();
     }
     if (t->kind == TrackKind::midiInstrument)
-        m.addItem(402, juce::String::fromUTF8("Instrument…"));
-    if (t->kind == TrackKind::midiInstrument)
     {
+        m.addItem(402, juce::String::fromUTF8("Instrument…"));
+        m.addItem(406, juce::String::fromUTF8("Import MIDI file…"));
         m.addItem(403, juce::String::fromUTF8("MIDI input…"), !session.midiBusy());
         m.addItem(404, "MIDI monitoring", session.midiArmed(id), session.midiMonitored(id));
         m.addSeparator();
@@ -900,6 +900,12 @@ void MultitrackEditor::trackMenu(const juce::String &id, const juce::PopupMenu::
                             header->colour.triggerClick();
                         break;
                     }
+                return;
+            }
+            if (n == 406)
+            {
+                if (safe->onImportMidi)
+                    safe->onImportMidi(id);
                 return;
             }
             if (n == 405)
@@ -1729,8 +1735,17 @@ bool MultitrackEditor::isInterestedInFileDrag(const juce::StringArray &files)
 }
 void MultitrackEditor::filesDropped(const juce::StringArray &files, int x, int y)
 {
-    if (auto *t = findTrack(session.document.activeMix(), rowAt((float)y));
-        t && t->kind == TrackKind::midiInstrument)
+    if (files.isEmpty())
+        return;
+    auto *t = findTrack(session.document.activeMix(), rowAt((float)y));
+    if (std::any_of(files.begin(), files.end(),
+                    [](auto &path) { return juce::File(path).hasFileExtension("mid;midi"); }))
+    {
+        session.importMidi(files, t && t->kind == TrackKind::midiInstrument ? t->id : juce::String(),
+                           viewport.frame((float)x, session.document.sampleRate));
+        return;
+    }
+    if (t && t->kind == TrackKind::midiInstrument)
     {
         session.assignSampler(t->id, juce::File(files[0]));
         return;

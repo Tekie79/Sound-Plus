@@ -5,6 +5,18 @@
 #include <map>
 namespace sp
 {
+// Host commands sent by the isolated live editor. Only the host owns the
+// project, file choosers and undo history.
+enum class InsertEditorAction
+{
+    none,
+    save,
+    load,
+    transfer,
+    earlier,
+    later
+};
+
 // Opaque state/settings are serialized immutable values, not StockEffect parameters.
 struct HostedSlot
 {

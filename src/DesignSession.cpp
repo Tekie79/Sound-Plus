@@ -451,6 +451,12 @@ void DesignSession::receiveLive(LiveInsertSession::Capture capture)
         capture.document != document.id || capture.variation != document.activeVariation ||
         document.activeTake.isNotEmpty())
         return;
+    if (capture.editorAction != InsertEditorAction::none)
+    {
+        if (!takeBusy() && onEditorAction)
+            onEditorAction(capture.owner, capture.slot, capture.editorAction);
+        return;
+    }
     receiveHostedTouches(capture);
     if (capture.touchOnly)
         return;

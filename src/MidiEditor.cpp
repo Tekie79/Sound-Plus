@@ -9,12 +9,19 @@ MidiEditor::MidiEditor(DesignSession &s, juce::File r) : session(s), registry(st
     setWantsKeyboardFocus(true);
     setLookAndFeel(&look);
     setTitle("Piano roll");
-    for (auto *c :
-         std::initializer_list<juce::Component *>{&title, &tool, &snap, &controller, &strength, &close,
-                                                  &settings, &actions, &quantizeButton, &zoomIn, &zoomOut})
+    for (auto *c : std::initializer_list<juce::Component *>{&title, &tool, &snap, &controller, &strength,
+                                                            &close, &settings, &actions, &fit, &importButton,
+                                                            &quantizeButton, &zoomIn, &zoomOut})
         addAndMakeVisible(c);
     title.setFont(juce::FontOptions(12.f, juce::Font::bold));
     actions.setTooltip("Select, transpose, build chords, set note lengths or dynamics");
+    fit.onClick = [this] { fitNotes(); };
+    importButton.onClick = [this]
+    {
+        if (auto *c = model())
+            chooseMidi(c->track);
+    };
+    tool.setTitle("Piano roll tool");
     actions.onClick = [this] { noteMenu(); };
     title.setColour(juce::Label::textColourId, ui::muted);
     tool.addItemList({"Select", "Draw", "Erase"}, 1);
@@ -22,6 +29,7 @@ MidiEditor::MidiEditor(DesignSession &s, juce::File r) : session(s), registry(st
     snap.addItemList({"1/4", "1/8", "1/16", "1/32", "Free"}, 1);
     snap.setSelectedId(3);
     snap.setTitle("Note snap");
+    snap.onChange = [this] { selectionSummary(); };
     controller.addItemList({"Velocity", "Sustain", "Pitch bend", "CC1"}, 1);
     controller.setSelectedId(1);
     controller.setTitle("Clip controller");
@@ -76,16 +84,43 @@ void MidiEditor::open(const juce::String &id, bool focus)
     variation = session.document.activeVariation;
     incarnation = session.documentGeneration();
     selected.clear();
+    fitNotes();
+    refresh();
+    if (focus && isShowing())
+        grabKeyboardFocus();
+}
+void MidiEditor::fitNotes()
+{
     lowest = 58;
     if (auto *c = model())
     {
-        startBeat = (double)c->offset / midiPpq;
-        beats = std::clamp((double)c->length / midiPpq, 1., 16.);
+        auto start = c->loopLength ? 0 : c->offset;
+        auto length = c->loopLength ? c->loopLength : c->length;
+        startBeat = (double)start / midiPpq;
+        beats = std::clamp((double)length / midiPpq, .5, 256.);
+        int keys = std::clamp((getHeight() - 100) / 7, 8, 36);
+        int low = 128, high = -1, firstPitch = 60;
+        int64_t first = start + length;
+        for (auto &note : c->notes)
+            if (note.tick < start + length && note.tick + note.duration > start)
+            {
+                low = std::min(low, note.pitch);
+                high = std::max(high, note.pitch);
+                if (note.tick < first)
+                {
+                    first = note.tick;
+                    firstPitch = note.pitch;
+                }
+            }
+        if (high >= 0)
+        {
+            lowest = (high - low < keys ? (high + low) / 2 : firstPitch) - (keys - 1) / 2;
+            if ((double)first / midiPpq >= startBeat + beats)
+                startBeat = (double)first / midiPpq - 1;
+        }
     }
     resized();
-    refresh();
-    if (focus)
-        grabKeyboardFocus();
+    repaint();
 }
 void MidiEditor::refresh()
 {
@@ -96,7 +131,8 @@ void MidiEditor::refresh()
         return;
     }
     auto *c = model();
-    setEnabled(c != nullptr && !session.inputBusy() && !session.takeBusy() && !session.midiBusy());
+    setEnabled(c && session.document.activeTake.isEmpty() && !session.inputBusy() && !session.takeBusy() &&
+               !session.midiBusy());
 
     if (c)
         std::erase_if(
@@ -108,6 +144,7 @@ void MidiEditor::refresh()
 void MidiEditor::selectionSummary()
 {
     auto *c = model();
+    quantizeButton.setEnabled(c && !selected.empty() && quantum() > 1);
     if (!c) return title.setText("Piano roll", juce::dontSendNotification);
     int lo = 128, hi = -1;
     for (auto &n : c->notes)
@@ -117,7 +154,8 @@ void MidiEditor::selectionSummary()
             hi = std::max(hi, n.pitch);
         }
     auto name = [](int p) { return juce::MidiMessage::getMidiNoteName(p, true, true, 4); };
-    auto label = hi < 0 ? c->name + "   /   " + juce::String((int)c->notes.size()) + " notes" :
+    auto label = hi < 0 ? c->name + "   /   " + juce::String((int)c->notes.size()) +
+                               (c->notes.size() == 1 ? " note" : " notes") :
         juce::String((int)selected.size()) + " selected   /   " + name(lo) +
         (hi == lo ? juce::String() : juce::String::fromUTF8(" – ") + name(hi));
     title.setText(label, juce::dontSendNotification);
@@ -221,12 +259,16 @@ void MidiEditor::resized()
     zoomOut.setBounds(w - 3 * slot - 8, 3, slot, 26);
     zoomIn.setBounds(w - 4 * slot - 10, 3, slot, 26);
     actions.setBounds(4, 3, 78, 26);
-    title.setBounds(85, 3, std::max(0, w - 4 * slot - 99), 24);
+    importButton.setBounds(w - 5 * slot - 12, 3, slot, 26);
+    fit.setBounds(w - 6 * slot - 14, 3, slot, 26);
+    title.setBounds(85, 3, std::max(0, w - 6 * slot - 103), 24);
     tool.setBounds(4, 33, 65, 24);
     snap.setBounds(73, 33, 64, 24);
     quantizeButton.setBounds(139, 33, 24, 24);
-    strength.setBounds(165, 35, std::max(20, std::min(70, w - 300)), 20);
-    controller.setBounds(w - 94, 33, 90, 24);
+    const int controllerWidth = std::clamp(w - 192, 84, 122);
+    const int controllerX = w - controllerWidth - 4;
+    strength.setBounds(165, 35, std::clamp(controllerX - 169, 14, 90), 20);
+    controller.setBounds(controllerX, 33, controllerWidth, 24);
     grid = {40, 62.f, (float)std::max(20, w - 46), (float)std::max(40, getHeight() - 100)};
     int keys = std::clamp((int)(grid.getHeight() / 7), 8, 36);
     lowest = std::clamp(lowest, 0, 128 - keys);
@@ -312,7 +354,7 @@ void MidiEditor::paint(juce::Graphics &g)
 }
 void MidiEditor::mutate(const juce::String &name, std::function<void(MidiClip &)> fn)
 {
-    if (!valid())
+    if (!valid() || !isEnabled())
         return;
     session.edit(name,
                  [&](auto &d)
@@ -324,14 +366,22 @@ void MidiEditor::mutate(const juce::String &name, std::function<void(MidiClip &)
 }
 void MidiEditor::drawNote(int64_t at, int p, int velocity)
 {
+    auto *c = model();
+    if (!c || !isEnabled())
+        return;
+    auto start = c->loopLength ? 0 : c->offset;
+    auto end = c->loopLength ? c->loopLength : c->offset + c->length;
     MidiNote n;
-    n.tick = std::max<int64_t>(0, at);
-    n.duration = std::max<int64_t>(midiPpq / 64, quantum() == 1 ? midiPpq / 4 : quantum());
+    n.duration = quantum() == 1 ? midiPpq / 4 : quantum();
+    n.tick = std::clamp(at, start, std::max(start, end - n.duration));
+    n.duration = std::min(n.duration, end - n.tick);
     n.pitch = std::clamp(p, 0, 127);
     n.velocity = std::clamp(velocity, 1, 127);
     mutate("Draw MIDI note", [&](auto &c) { c.notes.push_back(n); });
-    selected = {n.id};
+    if (auto *updated = model(); updated && !updated->notes.empty() && updated->notes.back().id == n.id)
+        selected = {n.id};
     selectionSummary();
+    repaint();
 }
 void MidiEditor::eraseNotes()
 {
@@ -343,15 +393,21 @@ void MidiEditor::eraseNotes()
 }
 void MidiEditor::quantize()
 {
+    if (selected.empty())
+        return;
     mutate("Quantize MIDI notes", [&](auto &c)
            { quantizeMidiNotes(c, selected, std::max<int64_t>(1, quantum()), strength.getValue()); });
 }
 void MidiEditor::transpose(int n)
 {
+    if (selected.empty())
+        return;
     mutate("Transpose MIDI notes", [&](auto &c) { transposeMidiNotes(c, selected, n); });
 }
 void MidiEditor::changeVelocity(int n)
 {
+    if (selected.empty())
+        return;
     mutate("MIDI velocity", [&](auto &c) { velocityMidiNotes(c, selected, n); });
 }
 void MidiEditor::copyNotes()
@@ -376,22 +432,34 @@ void MidiEditor::pasteNotes()
                                                         session.document.activeMix().midiTiming,
                                                         session.document.sampleRate) -
                                                    c->start + c->offset);
+    auto start = c->loopLength ? 0 : c->offset;
+    auto end = c->loopLength ? c->loopLength : c->offset + c->length;
+    if (offset >= end)
+        offset = start;
     auto notes = clipboard;
     selected.clear();
     for (auto &n : notes)
     {
         n.id = juce::Uuid().toString();
         n.tie = n.id;
-        n.tick = std::max<int64_t>(0, n.tick - first + offset);
+        n.tick = n.tick - first + offset;
         selected.insert(n.id);
     }
-    mutate("Paste MIDI notes", [&](auto &m) { m.notes.insert(m.notes.end(), notes.begin(), notes.end()); });
+    mutate("Paste MIDI notes",
+           [&](auto &m)
+           {
+               for (const auto &note : notes)
+                   if (note.tick >= end)
+                       throw std::runtime_error(
+                           "MIDI selection does not fit. Move the playhead or extend the clip.");
+               m.notes.insert(m.notes.end(), notes.begin(), notes.end());
+           });
 }
 void MidiEditor::mouseDown(const juce::MouseEvent &e)
 {
     grabKeyboardFocus();
     auto *c = model();
-    if (!c)
+    if (!c || !isEnabled())
         return;
     if (e.x < 36 && e.y >= grid.getY() && e.y < grid.getBottom())
     {
@@ -406,19 +474,32 @@ void MidiEditor::mouseDown(const juce::MouseEvent &e)
                                                  (controller.getSelectedId() == 3 ? 16383 : 127)),
                                0, controller.getSelectedId() == 3 ? 16383 : 127);
         MidiControl control;
-        control.tick = tick(e.x);
+        const auto start = c->loopLength ? 0 : c->offset;
+        const auto end = c->loopLength ? c->loopLength : c->offset + c->length;
+        control.tick = std::clamp(tick(e.x), start, end - 1);
         control.type = controller.getSelectedId() == 3 ? "bend" : "cc";
-        control.number = controller.getSelectedId() == 2 ? 64 : 1;
+        control.number = controller.getSelectedId() == 2 ? 64 : control.type == "bend" ? 0 : 1;
         control.value = value;
+        // Edit one visible point. Neighbouring channels may share its tick.
+        float distance = 7.f;
+        juce::String replace;
+        for (const auto &point : c->controls)
+        {
+            if (point.type != control.type || (point.type == "cc" && point.number != control.number))
+                continue;
+            auto dx = std::abs(x(point.tick) - e.x);
+            if (dx < distance)
+            {
+                distance = dx;
+                replace = point.id;
+                control.channel = point.channel;
+            }
+        }
         bool erase = tool.getSelectedId() == 3 || e.mods.isAltDown();
         mutate(erase ? "Erase MIDI controller" : "Draw MIDI controller",
                [&](auto &m)
                {
-                   std::erase_if(m.controls,
-                                 [&](auto &v) {
-                                     return v.type == control.type && v.number == control.number &&
-                                            std::abs(x(v.tick) - e.x) < 7;
-                                 });
+                   std::erase_if(m.controls, [&](auto &v) { return v.id == replace; });
                    if (!erase)
                        m.controls.push_back(control);
                });
@@ -426,6 +507,8 @@ void MidiEditor::mouseDown(const juce::MouseEvent &e)
     }
     for (auto it = c->notes.rbegin(); it != c->notes.rend(); ++it)
     {
+        if (it->pitch < lowest || it->pitch > highest)
+            continue;
         auto r = noteRect(*it);
         bool v = velocities.contains(e.position) && std::abs(x(it->tick) - e.x) < 6;
         if (!r.expanded(1).contains(e.position) && !v)
@@ -512,15 +595,28 @@ void MidiEditor::focusLost(FocusChangeType)
 }
 void MidiEditor::mouseDoubleClick(const juce::MouseEvent &e)
 {
-    if (grid.contains(e.position))
-        drawNote(tick(e.x), pitch(e.y));
+    auto *c = model();
+    if (!c || !grid.contains(e.position) || tool.getSelectedId() != 1 || e.mods.isAltDown())
+        return;
+    for (const auto &note : c->notes)
+        if (noteRect(note).expanded(1).contains(e.position))
+            return;
+    drawNote(tick(e.x), pitch(e.y));
 }
 void MidiEditor::mouseWheelMove(const juce::MouseEvent &e, const juce::MouseWheelDetails &w)
 {
     if (e.mods.isCommandDown())
         beats = std::clamp(beats * std::exp(-w.deltaY * 2), .5, 256.);
-    else if (e.mods.isShiftDown())
-        startBeat = std::max(0., startBeat - (w.deltaX + w.deltaY) * beats);
+    else if (e.mods.isShiftDown() || std::abs(w.deltaX) > std::abs(w.deltaY))
+    {
+        if (auto *c = model())
+        {
+            double start = c->loopLength ? 0. : (double)c->offset / midiPpq;
+            double length = (double)(c->loopLength ? c->loopLength : c->length) / midiPpq;
+            startBeat = std::clamp(startBeat - (w.deltaX + w.deltaY) * beats, start,
+                                   start + std::max(0., length - beats));
+        }
+    }
     else
     {
         int delta = (int)std::round(w.deltaY * 12);
@@ -796,6 +892,23 @@ class TempoControls final : public juce::Component
     }
 };
 } // namespace
+void MidiEditor::chooseMidi(const juce::String &track)
+{
+    const auto token = session.beginDialog();
+    const auto variation = session.document.activeVariation;
+    const auto frame = session.document.playhead;
+    chooser =
+        std::make_unique<juce::FileChooser>("Import MIDI at project tempo", juce::File(), "*.mid;*.midi");
+    chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                         [safe = juce::Component::SafePointer<MidiEditor>(this), track, token, variation,
+                          frame](const auto &fc)
+                         {
+                             if (safe && safe->session.accepts(token) &&
+                                 safe->session.document.activeVariation == variation &&
+                                 fc.getResult() != juce::File())
+                                 safe->session.importMidi({fc.getResult().getFullPathName()}, track, frame);
+                         });
+}
 void MidiEditor::instrument(const juce::String &owner, juce::Component &anchor)
 {
     auto *t = findTrack(session.document.activeMix(), owner);
@@ -808,22 +921,30 @@ void MidiEditor::instrument(const juce::String &owner, juce::Component &anchor)
         menu.addItem(8, "Open editor");
         menu.addSeparator();
     }
+    menu.addItem(9, juce::String::fromUTF8("Import MIDI file…"));
     menu.addItem(1, juce::String::fromUTF8("Load sample…"));
     menu.addItem(2, juce::String::fromUTF8("Add sample alternate…"), t->instrument && t->instrument->format == "SoundPlus");
     menu.addItem(3, juce::String::fromUTF8("Sampler controls…"), t->instrument && t->instrument->format == "SoundPlus");
     menu.addItem(4, juce::String::fromUTF8("Tempo / signature…"));
     menu.addItem(6, juce::String::fromUTF8("External instrument…"));
     menu.addItem(7, juce::String::fromUTF8("Recover MIDI recording…"));
-    menu.addItem(5, "Loop selected clip", model() != nullptr, model() && model()->loopLength > 0);
+    auto *active = model();
+    auto selectedClip = active && active->track == owner && active->id == session.document.selectedMidiClip
+                            ? active->id
+                            : juce::String();
+    menu.addItem(5, "Loop selected clip", selectedClip.isNotEmpty(),
+                 selectedClip.isNotEmpty() && active->loopLength > 0);
     juce::Component::SafePointer<MidiEditor> safe(this);
     auto token = session.beginDialog();
     auto bounds = anchor.getScreenBounds();
     menu.showMenuAsync(
         juce::PopupMenu::Options().withTargetScreenArea(bounds),
-        [safe, owner, token, bounds](int n)
+        [safe, owner, token, bounds, selectedClip](int n)
         {
             if (!safe || !safe->session.accepts(token) || !n)
                 return;
+            if (n == 9)
+                return safe->chooseMidi(owner);
             if (n == 8)
             {
                 auto *track = findTrack(safe->session.document.activeMix(), owner);
@@ -864,29 +985,20 @@ void MidiEditor::instrument(const juce::String &owner, juce::Component &anchor)
                                                        nullptr);
             else if (n == 6)
             {
-                safe->session.edit("Instrument slot",
-                                   [&](auto &d)
-                                   {
-                                       auto *t = findTrack(d.activeMix(), owner);
-                                       if (t && (!t->instrument || t->instrument->format == "SoundPlus"))
-                                       {
-                                           InstrumentSlot i;
-                                           i.version = 1;
-                                           i.format = "none";
-                                           i.identifier = "none";
-                                           t->instrument = i;
-                                       }
-                                   });
-                auto view = std::make_unique<HostedRackView>(safe->session, false, safe->registry);
-                auto *raw = view.get();
-                raw->bind("instrument:" + owner);
-                raw->setSize(320, 180);
-                juce::CallOutBox::launchAsynchronously(std::move(view), bounds, nullptr);
-                raw->chooseEffectFor({safe->session.document.id, safe->session.document.activeVariation,
-                                      "instrument:" + owner, safe->session.documentGeneration()},
-                                     bounds);
+                // The loader must outlive the chooser. Opening or dismissing it
+                // must never change the track's current sampler or plug-in.
+                if (!safe->instrumentBrowser)
+                    safe->instrumentBrowser =
+                        std::make_unique<HostedRackView>(safe->session, false, safe->registry);
+                auto layer = "instrument:" + owner;
+                safe->instrumentBrowser->bind(layer);
+                safe->instrumentBrowser->chooseEffectFor({safe->session.document.id,
+                                                          safe->session.document.activeVariation, layer,
+                                                          safe->session.documentGeneration()},
+                                                         bounds);
             }
-            else if (n == 5)
+            else if (n == 5 && selectedClip.isNotEmpty() && safe->clip == selectedClip &&
+                     safe->session.document.selectedMidiClip == selectedClip)
                 safe->mutate("Loop MIDI clip", [](auto &c) { c.loopLength = c.loopLength ? 0 : c.length; });
         });
 }

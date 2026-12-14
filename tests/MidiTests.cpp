@@ -446,6 +446,118 @@ void runMidiTests(const juce::File &base)
     sp::MultitrackEditor timeline(
         session, [](const auto &) { return std::shared_ptr<const sp::WaveformData>{}; }, preferences);
     timeline.setSize(600, 400);
+    {
+        auto createScore = [&](int format, const juce::String &name)
+        {
+            juce::MidiFile smf;
+            smf.setTicksPerQuarterNote(480);
+            juce::MidiMessageSequence notes;
+            if (format == 1)
+            {
+                juce::MidiMessageSequence conductor;
+                conductor.addEvent(juce::MidiMessage::tempoMetaEvent(1000000));
+                smf.addTrack(conductor);
+            }
+            notes.addEvent(juce::MidiMessage::programChange(3, 9));
+            notes.addEvent(juce::MidiMessage::noteOn(3, 29, (juce::uint8)112), 240);
+            notes.addEvent(juce::MidiMessage::controllerEvent(3, 64, 127), 300);
+            notes.addEvent(juce::MidiMessage::pitchWheel(3, 10240), 320);
+            notes.addEvent(juce::MidiMessage::noteOff(3, 29, (juce::uint8)37), 720);
+            notes.addEvent(juce::MidiMessage::controllerEvent(3, 64, 0), 960);
+            smf.addTrack(notes);
+            juce::MemoryOutputStream data;
+            check(smf.writeTo(data, format), "Create Standard MIDI File fixture");
+            auto path = root.getChildFile(name);
+            check(path.replaceWithData(data.getData(), data.getDataSize()), "Write test score");
+            return path;
+        };
+        auto score = createScore(1, "Low strings.MIDI");
+        auto originalHash = juce::SHA256(score);
+        auto prior = session.document;
+        auto bpm = prior.original.midiTiming.bpm;
+        auto originalSampler = sp::findTrack(prior.original, midiTrack)->instrument->id;
+        juce::String opened;
+        session.onMidiImported = [&](const auto &id)
+        {
+            opened = id;
+            editor.open(id, false);
+        };
+        session.importMidi({score.getFullPathName()}, midiTrack, 48000);
+        check(session.document.original.midiClips.size() == 1, "Reading a score is asynchronous");
+        flush();
+        auto *imported = sp::findMidiClip(session.document.original, opened);
+        check(imported && imported->track == midiTrack && imported->notes.size() == 1 &&
+                  imported->controls.size() == 4 && imported->controls[2].type == "bend" &&
+                  imported->controls[2].value == 10240 && imported->controls.front().type == "program" &&
+                  imported->start == sp::midiTick(48000, prior.original.midiTiming, prior.sampleRate) &&
+                  session.document.original.midiTiming.bpm == bpm,
+              "Type 1 import retains channel events and placement without changing project tempo");
+        {
+            auto out = root.getChildFile("imported-score.png").createOutputStream();
+            check(out && juce::PNGImageFormat().writeImageToStream(
+                             editor.createComponentSnapshot(editor.getLocalBounds(), true, 2.0f), *out),
+                  "Render imported notes and editing controls for visual review");
+        }
+        auto low = imported->notes.front();
+        check(low.tick == sp::midiPpq / 2 && low.duration == sp::midiPpq && low.channel == 3 &&
+                  low.pitch == 29 && low.velocity == 112 && low.releaseVelocity == 37,
+              "MIDI timing, channel, pitch and both velocities are preserved");
+        check(sp::findTrack(session.document.original, midiTrack)->instrument->id == originalSampler &&
+                  originalHash == juce::SHA256(score),
+              "MIDI import leaves sample and source unchanged");
+        editor.keyPressed(juce::KeyPress(juce::KeyPress::upKey));
+        check(imported->notes.front().pitch == 29, "Empty selection does not transpose every note");
+        auto pointer = [&](juce::Point<float> point)
+        {
+            return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), point,
+                                    juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0, &editor, &editor,
+                                    juce::Time::getCurrentTime(), point, juce::Time::getCurrentTime(), 2,
+                                    false);
+        };
+        auto onNote = pointer({150.f, 115.f});
+        editor.mouseDown(onNote);
+        editor.mouseUp(onNote);
+        check(editor.selection().contains(low.id), "Piano roll opens with low notes in view and clickable");
+        editor.mouseDoubleClick(onNote);
+        check(sp::findMidiClip(session.document.original, opened)->notes.size() == 1,
+              "Double clicking an existing note cannot stack a duplicate");
+        auto reopened = sp::designFromJson(sp::designToJson(session.document));
+        check(sp::findMidiClip(reopened.original, opened)->notes[0].id == low.id,
+              "Imported notes survive a project round trip");
+        session.undo();
+        check(!sp::findMidiClip(session.document.original, opened), "Undo MIDI import in one operation");
+        session.redo();
+        check(sp::findMidiClip(session.document.original, opened) != nullptr, "Redo MIDI import");
+        session.undo();
+        auto corrupt = root.getChildFile("broken.mid");
+        check(corrupt.replaceWithText("MThd"), "Create invalid score");
+        auto revision = session.document.revision;
+        session.importMidi({corrupt.getFullPathName()}, midiTrack, 0);
+        flush();
+        check(session.document.revision == revision && session.message.contains("type 0 or 1"),
+              "Corrupt MIDI rejected without an edit");
+        auto single = createScore(0, "Score.mid");
+        opened.clear();
+        timeline.filesDropped({single.getFullPathName()}, 340, 395);
+        flush();
+        auto *dropped = sp::findMidiClip(session.document.original, opened);
+        check(dropped && dropped->track != midiTrack && session.document.original.tracks.size() == 2 &&
+                  sp::findTrack(session.document.original, dropped->track)->kind ==
+                      sp::TrackKind::midiInstrument,
+              "Drop type 0 on empty space creates a typed MIDI track and opens its editor");
+        session.undo();
+        check(session.document.original.tracks.size() == 1, "One undo removes both track and imported clip");
+        opened.clear();
+        timeline.filesDropped({single.getFullPathName()}, 340, 48);
+        flush();
+        auto *onTrack = sp::findMidiClip(session.document.original, opened);
+        check(onTrack && onTrack->track == midiTrack &&
+                  sp::findTrack(session.document.original, midiTrack)->instrument->id == originalSampler,
+              "MIDI drop on a sampler track creates notes and keeps the sample");
+        session.undo();
+        session.onMidiImported = {};
+        editor.open(midiClip, false);
+    }
     session.selectMidiClip(midiClip);
     timeline.keyPressed(juce::KeyPress('d', juce::ModifierKeys::commandModifier, 0));
     check(session.document.original.midiClips.size() == 2 && session.document.selectedMidiClip != midiClip &&
