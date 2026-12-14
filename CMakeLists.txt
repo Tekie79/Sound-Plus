@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS")
 set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "Target architecture")
-project(SoundPlus VERSION 0.1.0 LANGUAGES C CXX OBJCXX)
+project(SoundPlus VERSION 0.2.0 LANGUAGES C CXX OBJCXX)
 set(SOUNDPLUS_BUILD_NUMBER "1" CACHE STRING "Monotonically increasing macOS release build number")
 if(NOT SOUNDPLUS_BUILD_NUMBER MATCHES "^[1-9][0-9]*$" OR SOUNDPLUS_BUILD_NUMBER GREATER 9999)
   message(FATAL_ERROR "SOUNDPLUS_BUILD_NUMBER must be an integer from 1 to 9999")
