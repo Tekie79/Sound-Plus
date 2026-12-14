@@ -9,7 +9,7 @@
 		✓  Library     Redesign first use, search and audition
 		✓  Studio      Refine icons, buttons and shared tools
 		✓  Verify      Build, test and inspect native workflows
-		◉  Publish     Commit, push and verify the new branch
+		✓  Publish     Commit, push and verify the new branch
 ```
 
 ## Review this build
@@ -80,3 +80,7 @@ Two of 36 cases each recorded one underrun, at 96 kHz with a 1,024-frame buffer 
 | Preservation | Compared sorted SHA-256 lists before and after CTest. All 27 app bundle files matched. All eight WAV inputs and the reference movie retained their initial hashes. Both unrelated working-tree documents retained their original Git blob IDs. |
 
 Local run records under `build/filmmaker` include `initial-gate.log`, `full.log`, `pre-final.sha256`, `post-final.sha256`, `midi-responsiveness/latest.json`, `midi-standalone/latest.json` and `sanity.log`. Build and QA output directories are excluded from Git.
+
+## Publication
+
+Created [feature/filmmaker-workstation](https://github.com/Tekie79/Sound-Plus/tree/feature/filmmaker-workstation) on the configured origin. The remote branch matched the local source, guide and verification commit `2c6e693cdd9316841338d49310bac3ae266cb5f8`. The subsequent checklist commit changes this record only. The build remains local. No merge, release or installation was performed.
