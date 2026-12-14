@@ -8,7 +8,7 @@ Baseline `7aa524b` · `feature/filmmaker-workstation` · [Filmmaker requirements
 		✓  Repair      Fix focus, selection and edit persistence
 		✓  Interface   Modernize menus and effect controls
 		✓  Verify      Retest native workflows and regressions
-		◉  Publish     Record evidence, commit and verify push
+		✓  Publish     Record evidence, commit and verify push
 ```
 
 ## Execution record
@@ -80,3 +80,5 @@ Save your current design and quit the earlier app before opening the signed app 
 - Final signed build `2c2bee7` passed all 73 registered CTest tests in 529.89 seconds, with zero failures and zero skips. Before and after, all 29 file hashes matched. Both local bundles passed deep strict signature verification again after testing. The SHA-256 of `build/ui-repair/full.log` is `5e8dc96fed94913d6d08a8c4036871e09124c119cf9a712102528a40ae969a8f`. The matching pre/post manifest digest is `7b85b0dd8cc42779ff385d79d353a81972ad275b2f684e989c5b5ca410fc9cd4`.
 
 - Final preservation check passed for all eight generated WAVs and the synthetic movie. The original app executable digest was unchanged. The original app, its audio helper and AI helper remained running. Both QA bundles were closed. The two pre-existing Markdown files retained their baseline working-tree hashes and were excluded from publication.
+
+- Published through `36438c26ccf3b574355cc52967f3476889252fd8` on `origin/feature/filmmaker-workstation`. The remote branch hash matched the local commit containing the fixes, tests, report and screenshots. The final checklist update changes documentation only.
