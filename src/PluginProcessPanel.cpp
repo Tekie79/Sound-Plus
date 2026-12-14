@@ -381,8 +381,9 @@ void PluginProcessPanel::populatePlugins()
         if (p["id"].toString() == selectedId)
             active = id;
     }
-    if (!session.busy && !unavailable.isEmpty())
-        status.setText(session.status + "\n" + unavailable[0], juce::dontSendNotification);
+    // Keep unrelated scan failures on Retry, away from the selected effect and preview status.
+    if (!session.busy)
+        status.setText(session.status, juce::dontSendNotification);
     plugins.setTextWhenNothingSelected(
         !session.input.isObject() ? "Prepare input to choose an effect"
         : !choices.empty()        ? juce::String::fromUTF8("Choose an effect  ·  ") +
@@ -390,13 +391,16 @@ void PluginProcessPanel::populatePlugins()
         : search.getText().trim().isNotEmpty() ? "No matches for this input"
                                                : "No compatible effects found. Scan or add a VST3 folder.");
     plugins.setSelectedId(active, juce::dontSendNotification);
-    auto metadata = active > 0 ? choices[(size_t)active - 1] : juce::var();
+    auto metadata = active > 0 ? choices[(size_t)active - 1] : session.settings["plugin"];
     auto selectedDetails = metadata.isObject()
                                ? metadata["vendor"].toString() + juce::String::fromUTF8(" · ") +
                                      pluginFormatLabel(metadata) + "\n" + metadata["path"].toString()
                                : "Choose one compatible native effect";
-    plugins.setTooltip(unavailable.isEmpty() ? selectedDetails : unavailable.joinIntoString("\n"));
-    retry.setTooltip(unavailable.joinIntoString("\n"));
+    plugins.setTooltip(selectedDetails);
+    retry.setButtonText(unavailable.isEmpty() ? juce::String("Retry quarantined")
+                                              : "Retry failed (" + juce::String(unavailable.size()) + ")");
+    retry.setTooltip(unavailable.isEmpty() ? juce::String("Retry quarantined plug-ins")
+                                           : unavailable.joinIntoString("\n"));
     if (choices.empty() && session.settings["plugin"].isObject())
     {
         plugins.addItem("Saved: " + session.settings["plugin"]["name"].toString(), 9000);

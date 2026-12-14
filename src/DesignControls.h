@@ -15,13 +15,24 @@ class SingleLineLabel final : public juce::Label
         g.drawText(getText(), getLocalBounds().reduced(4, 0), getJustificationType(), true);
     }
 };
-class ListSearch final : public juce::TextEditor
+class ListSearch final : public juce::TextEditor, private juce::TextEditor::Listener
 {
   public:
     ListSearch()
     {
-        setIndents(31, 6);
+        setIndents(31, 0);
+        setJustification(juce::Justification::centredLeft);
         setFont(juce::FontOptions(14.f));
+        addListener(this);
+    }
+    ~ListSearch() override
+    {
+        removeListener(this);
+    }
+    void textEditorTextChanged(juce::TextEditor &) override
+    {
+        // JUCE invalidates just the edited lines. The focus hint spans the entire field.
+        repaint();
     }
     void paintOverChildren(juce::Graphics &g) override
     {

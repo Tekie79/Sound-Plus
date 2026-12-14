@@ -1730,6 +1730,26 @@ void runPluginProcessingTests(const juce::File &base, const juce::File &app, con
     require(panel.parameterSliders.size() == panel.session.settings["parameters"].getArray()->size() &&
                 panel.parameterSliders.size() >= 6,
             "Every generic plugin control, including wrapper bypass, is exposed");
+    {
+        auto previous = panel.session.discovery;
+        auto mixed = scan.clone();
+        auto failed = obj();
+        put(failed, "path", root.getChildFile("Unrelated.vst3").getFullPathName());
+        put(failed, "error", "Unrelated scan failure");
+        mixed["entries"].getArray()->add(failed);
+        panel.session.discovery = mixed;
+        panel.search.setText("VST3 " + plugin["name"].toString(), false);
+        panel.search.onTextChange();
+        require(panel.plugins.getSelectedId() > 0 &&
+                    panel.plugins.getTooltip().contains(plugin["vendor"].toString()) &&
+                    panel.plugins.getTooltip().contains("VST3") &&
+                    !panel.plugins.getTooltip().contains("Unrelated") &&
+                    panel.retry.getTooltip().contains("Unrelated scan failure"),
+                "Active effect keeps its own identity when another bundle fails discovery");
+        panel.session.discovery = previous;
+        panel.search.setText({}, false);
+        panel.search.onTextChange();
+    }
     auto initial = JSON::toString(panel.session.settings, true);
     panel.parameterSliders[0]->onDragStart();
     panel.parameterSliders[0]->setValue(.2, juce::sendNotificationSync);
