@@ -155,9 +155,10 @@ class HostedRackView final : public juce::Component
                 auto &slot = rack->slots[i];
                 auto settings = parsedSettings(slot);
                 auto p = settings["plugin"];
-                slots.addItem(names[(int)i] + (slot.bypass ? " · bypassed" : "") +
-                                  (availability[slot.id].isNotEmpty() ? " · unavailable" : ""),
-                              (int)i + 1);
+                slots.addItem(
+                    names[(int)i] + (slot.bypass ? juce::String::fromUTF8(" · bypassed") : "") +
+                        (availability[slot.id].isNotEmpty() ? juce::String::fromUTF8(" · unavailable") : ""),
+                    (int)i + 1);
                 if (slot.id == selected)
                     index = (int)i + 1;
             }
@@ -201,7 +202,8 @@ class HostedRackView final : public juce::Component
             feedback.setText({}, juce::dontSendNotification);
         auto settings = has ? parsedSettings(rack->slots[(size_t)index - 1]) : juce::var();
         auto p = settings["plugin"];
-        slots.setTooltip(p["vendor"].toString() + " · " + pluginFormatLabel(p) + "\n" + p["path"].toString() +
+        slots.setTooltip(p["vendor"].toString() + juce::String::fromUTF8(" · ") + pluginFormatLabel(p) +
+                         "\n" + p["path"].toString() +
                          (has && availability[selected].isNotEmpty() ? "\n" + availability[selected] : "") +
                          (has && rack->slots[(size_t)index - 1].bypass ? "\nBypassed" : ""));
         auto params = settings["parameters"];
@@ -696,12 +698,15 @@ class HostedRackView final : public juce::Component
   public:
     struct Chooser final : juce::Component, juce::ListBoxModel
     {
-        juce::TextEditor search, details;
+        ui::ListSearch search;
+        juce::TextEditor details;
         juce::ListBox available{"Installed effects", this};
-        ui::TextActionButton scan{"Rescan"}, retry{"Retry selected"}, insert{"Add effect"},
-            attention{"Needs attention"};
-        IconButton location{"Add VST3 folder", ActionIcon::folder};
-        juce::Label status, requested;
+        ui::TextActionButton retry{"Retry selected"}, attention{"Needs attention"}, diagnostics{"Details"};
+        IconButton scan{"Rescan", ActionIcon::refresh, true},
+            insert{"Add effect", ActionIcon::addEffect, true},
+            location{"Add VST3 folder", ActionIcon::folder}, close{"Close browser", ActionIcon::cancel};
+        juce::Label heading, status, empty;
+        ui::SingleLineLabel requested;
         juce::Array<juce::var> choices;
         juce::var snapshot;
         juce::String wantedSelection, wantedFormat, wantedCanonical;
@@ -716,31 +721,77 @@ class HostedRackView final : public juce::Component
             setLookAndFeel(nullptr);
         }
         Chooser(ChannelLayout layout, const juce::String &ownerName, bool instrumentMode = false)
-            : expected(layout), instruments(instrumentMode)
+            : instruments(instrumentMode), expected(layout)
         {
             setLookAndFeel(&look);
-            setSize(560, 420);
-            for (auto *c : std::initializer_list<juce::Component *>{&search, &available, &scan, &retry,
-                                                                    &insert, &attention, &location, &status,
-                                                                    &requested, &details})
+            setFocusContainerType(FocusContainerType::keyboardFocusContainer);
+            for (auto *c : std::initializer_list<juce::Component *>{
+                     &heading, &search, &available, &scan, &retry, &insert, &attention, &location, &status,
+                     &requested, &details, &close, &empty, &diagnostics})
                 addAndMakeVisible(c);
-            search.setTextToShowWhenEmpty("Search name, vendor, format or reason", ui::muted);
-            search.setTitle("Search installed effects");
-            search.onTextChange = [this] { populate(); };
-            requested.setText(ownerName + " · " + layoutName(expected) + " main bus",
-                              juce::dontSendNotification);
+            setTitle(instruments ? "Instrument browser" : "Plug-in browser");
+            heading.setFont(juce::FontOptions(18.f, juce::Font::bold));
+            heading.setText(getTitle(), juce::dontSendNotification);
+            requested.setText(layoutName(expected) + "   /   " + ownerName, juce::dontSendNotification);
+            requested.setTooltip(requested.getText());
             requested.setColour(juce::Label::textColourId, ui::muted);
-            requested.setFont(juce::FontOptions(12.f));
+            requested.setFont(juce::FontOptions(12.5f));
+            close.onClick = search.onEscapeKey = [this] { dismiss(); };
+            search.setTextToShowWhenEmpty("Search name, vendor, format or reason", ui::muted);
+            search.setTitle(instruments ? "Search installed instruments" : "Search installed effects");
+            search.setExplicitFocusOrder(1);
+            search.onTextChange = [this] { populate(true); };
+            search.onReturnKey = [this] { loadSelected(); };
+            search.move = [this](int delta)
+            {
+                if (!choices.isEmpty())
+                    available.selectRow(
+                        juce::jlimit(0, choices.size() - 1, available.getSelectedRow() + delta));
+            };
             attention.setClickingTogglesState(true);
-            attention.onClick = [this] { populate(); };
+            attention.onClick = [this] { populate(true); };
+            diagnostics.setClickingTogglesState(true);
+            diagnostics.onClick = [this] { resized(); };
             details.setMultiLine(true);
             details.setReadOnly(true);
-            details.setTitle("Selected effect diagnostics");
-            available.setRowHeight(44);
+            details.setTitle("Selected plug-in diagnostics");
+            available.setTitle(instruments ? "Installed instruments" : "Installed effects");
+            available.setRowHeight(46);
             available.setColour(juce::ListBox::backgroundColourId, ui::background);
+            empty.setJustificationType(juce::Justification::centred);
+            empty.setColour(juce::Label::textColourId, ui::muted);
+            empty.setText(juce::String::fromUTF8("Checking installed plug-ins…"), juce::dontSendNotification);
+            status.setFont(juce::FontOptions(12.f));
+            status.setColour(juce::Label::textColourId, ui::muted);
+            if (instruments)
+            {
+                insert.setButtonText("Load instrument");
+                insert.setIcon(ActionIcon::instrument);
+            }
+            scan.setIconSize(15);
+            insert.setIconSize(16);
+            insert.setPrimary();
             insert.onClick = [this] { loadSelected(); };
             insert.setEnabled(false);
             retry.setEnabled(false);
+            diagnostics.setEnabled(false);
+            setSize(552, 462);
+        }
+        void dismiss()
+        {
+            if (auto *box = findParentComponentOfClass<juce::CallOutBox>())
+                box->dismiss();
+        }
+        bool keyPressed(const juce::KeyPress &key) override
+        {
+            if (key != juce::KeyPress::escapeKey)
+                return false;
+            dismiss();
+            return true;
+        }
+        void paint(juce::Graphics &g) override
+        {
+            g.fillAll(ui::surface);
         }
         int getNumRows() override
         {
@@ -751,36 +802,43 @@ class HostedRackView final : public juce::Component
             if (!juce::isPositiveAndBelow(row, choices.size()))
                 return {};
             auto p = choices[row];
-            return p["displayName"].toString() +
-                   (p["status"].toString() == "Available"
-                        ? juce::String()
-                        : juce::String::fromUTF8(" · ") + p["status"].toString());
+            return p["displayName"].toString() + ", " + p["vendor"].toString() + ", " +
+                   p["format"].toString() + ", " + p["status"].toString();
         }
         void paintListBoxItem(int row, juce::Graphics &g, int width, int height, bool selected) override
         {
             if (!juce::isPositiveAndBelow(row, choices.size()))
                 return;
-            auto p = choices[row];
+            const auto &p = choices.getReference(row);
+            auto r = juce::Rectangle<int>(0, 0, width, height).reduced(3, 1);
             if (selected)
             {
                 g.setColour(ui::accent.withAlpha(.15f));
-                g.fillRect(0, 0, width, height);
+                g.fillRoundedRectangle(r.toFloat(), 6);
+                g.setColour(ui::accent);
+                g.fillRoundedRectangle(r.removeFromLeft(3).reduced(0, 9).toFloat(), 1.5f);
             }
+            r = r.reduced(10, 2);
+            auto tag = r.removeFromRight(64).withSizeKeepingCentre(56, 22);
+            g.setColour(selected ? ui::accent.withAlpha(.14f) : ui::raised);
+            g.fillRoundedRectangle(tag.toFloat(), 5);
+            g.setColour(selected ? ui::accent : ui::muted);
+            g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
+            g.drawText(p["format"].toString(), tag, juce::Justification::centred);
             g.setColour(ui::text);
-            g.setFont(juce::FontOptions(12.f, juce::Font::bold));
-            bool needsAttention = p["status"].toString() != "Available";
-            g.drawText(p["displayName"].toString(), 10, needsAttention ? 2 : 12, width - 20, 20,
-                       juce::Justification::centredLeft, true);
-            if (needsAttention)
-            {
-                g.setColour(ui::muted);
-                g.setFont(juce::FontOptions(11.f));
-                g.drawText(p["status"].toString(), 10, 22, width - 20, 18, juce::Justification::centredLeft,
-                           true);
-            }
+            g.setFont(juce::FontOptions(13.5f, juce::Font::bold));
+            g.drawText(p["displayName"].toString(), r.removeFromTop(22), juce::Justification::centredLeft,
+                       true);
+            const auto subtitle = (bool)p["canInsert"]
+                                      ? p["vendor"].toString()
+                                      : p["status"].toString() + "   /   " + p["vendor"].toString();
+            g.setColour(ui::muted);
+            g.setFont(juce::FontOptions(12.f));
+            g.drawText(subtitle, r, juce::Justification::centredLeft, true);
         }
         void selectedRowsChanged(int row) override
         {
+            diagnostics.setEnabled(juce::isPositiveAndBelow(row, choices.size()));
             if (!juce::isPositiveAndBelow(row, choices.size()))
             {
                 insert.setEnabled(false);
@@ -802,10 +860,11 @@ class HostedRackView final : public juce::Component
             if (auto *a = p["layouts"].getArray())
                 for (auto &l : *a)
                     layouts.add(l.toString());
-            auto text = p["vendor"].toString() + " · " + p["format"].toString() + " · " +
-                        p["architecture"].toString() + "\n" + p["status"].toString() +
-                        " / stage: " + p["stage"].toString() + "\n" + p["reason"].toString() +
-                        "\nRequested: " + layoutName(expected) + " · Supported: " +
+            auto text = p["vendor"].toString() + juce::String::fromUTF8(" · ") + p["format"].toString() +
+                        juce::String::fromUTF8(" · ") + p["architecture"].toString() + "\n" +
+                        p["status"].toString() + " / stage: " + p["stage"].toString() + "\n" +
+                        p["reason"].toString() + "\nRequested: " + layoutName(expected) +
+                        juce::String::fromUTF8(" · Supported: ") +
                         (layouts.isEmpty() ? "not established" : layouts.joinIntoString(", ")) +
                         "\nLast attempt: " + p["lastAttempt"].toString() + "\n" + p["path"].toString();
             if (p["diagnostics"]["stderr"].toString().isNotEmpty())
@@ -835,20 +894,34 @@ class HostedRackView final : public juce::Component
         }
         void resized() override
         {
-            search.setBounds(12, 10, 536, 28);
-            requested.setBounds(12, 40, 340, 22);
-            attention.setBounds(388, 40, 160, 24);
-            available.setBounds(12, 70, 536, 144);
-            details.setBounds(12, 220, 536, 104);
-            scan.setBounds(12, 332, 100, 28);
-            retry.setBounds(118, 332, 130, 28);
-            location.setBounds(254, 332, 30, 28);
-            insert.setBounds(416, 332, 132, 28);
-            status.setBounds(12, 366, 536, 42);
-            status.setFont(juce::FontOptions(11.f));
-            status.setColour(juce::Label::textColourId, ui::muted);
+            auto r = getLocalBounds().reduced(15, 12);
+            auto top = r.removeFromTop(26);
+            close.setBounds(top.removeFromRight(28));
+            heading.setBounds(top);
+            requested.setBounds(r.removeFromTop(22));
+            r.removeFromTop(8);
+            auto filters = r.removeFromTop(34);
+            attention.setBounds(filters.removeFromRight(148));
+            search.setBounds(filters.withTrimmedRight(8));
+            r.removeFromTop(10);
+            auto actions = r.removeFromBottom(32);
+            insert.setBounds(actions.removeFromRight(158));
+            scan.setBounds(actions.removeFromLeft(96));
+            actions.removeFromLeft(6);
+            location.setBounds(actions.removeFromLeft(34));
+            actions.removeFromLeft(6);
+            diagnostics.setBounds(actions.removeFromLeft(78));
+            actions.removeFromLeft(6);
+            retry.setBounds(actions.removeFromLeft(124));
+            retry.setVisible(attention.getToggleState());
+            status.setBounds(r.removeFromBottom(38));
+            details.setVisible(diagnostics.getToggleState());
+            if (details.isVisible())
+                details.setBounds(r.removeFromBottom(96).withTrimmedTop(6));
+            available.setBounds(r);
+            empty.setBounds(r);
         }
-        void populate()
+        void populate(bool userFiltered = false)
         {
             refreshingRows = true;
             choices = pluginCandidateRows(snapshot, expected, search.getText(), attention.getToggleState(),
@@ -857,6 +930,13 @@ class HostedRackView final : public juce::Component
                 for (int i = choices.size(); --i >= 0;)
                     if (!(bool)choices[i]["canInsert"])
                         choices.remove(i);
+            empty.setVisible(choices.isEmpty());
+            empty.setText(search.getText().trim().isNotEmpty() ? "No matches. Try a different search."
+                          : attention.getToggleState()         ? "No plug-ins need attention."
+                          : instruments ? "No compatible instruments. Rescan or add a VST3 folder."
+                                        : "No compatible effects. Rescan or add a VST3 folder.",
+                          juce::dontSendNotification);
+            resized();
             available.updateContent();
             int selected = -1;
             for (int i = 0; i < choices.size(); ++i)
@@ -870,7 +950,9 @@ class HostedRackView final : public juce::Component
                         selected = i;
                         break;
                     }
-            if (wantedSelection.isEmpty() && !choices.isEmpty())
+            // Only a deliberate filter change may move the cursor to a different class.
+            // A background rescan must leave a disappeared class unselected.
+            if (selected < 0 && (wantedSelection.isEmpty() || userFiltered) && !choices.isEmpty())
                 selected = 0;
             if (selected >= 0)
                 available.selectRow(selected);
@@ -894,9 +976,16 @@ class HostedRackView final : public juce::Component
     {
         juce::String ownerName = isMaster ? "Master" : "Track";
         if (!isMaster)
-            for (auto &l : session.document.activeMix().layers)
-                if (l.id == target.layer)
-                    ownerName = l.name;
+        {
+            auto &mix = session.document.activeMix();
+            auto id = target.layer.startsWith("instrument:") ? target.layer.substring(11) : target.layer;
+            if (auto *track = findTrack(mix, id))
+                ownerName = track->name;
+            else
+                for (auto &l : mix.layers)
+                    if (l.id == id)
+                        ownerName = l.name;
+        }
         auto content =
             std::make_unique<Chooser>(bus(target), ownerName, target.layer.startsWith("instrument:"));
         chooser = content.get();
@@ -941,8 +1030,11 @@ class HostedRackView final : public juce::Component
   private:
     void showChooser(const Owner &target, juce::Rectangle<int> anchor = {})
     {
-        juce::CallOutBox::launchAsynchronously(createChooserFor(target),
-                                               anchor.isEmpty() ? add.getScreenBounds() : anchor, nullptr);
+        auto &box = juce::CallOutBox::launchAsynchronously(
+            createChooserFor(target), anchor.isEmpty() ? add.getScreenBounds() : anchor, nullptr);
+        box.setDismissalMouseClicksAreAlwaysConsumed(true);
+        if (chooser)
+            chooser->search.grabKeyboardFocus();
     }
     void scanChooser(bool retryQuarantine, std::vector<juce::File> extraRoots = {},
                      const juce::String &targetPath = {})
@@ -959,8 +1051,8 @@ class HostedRackView final : public juce::Component
         bool includeAU = scanAudioUnits;
         juce::Component::SafePointer<HostedRackView> safe(this);
         juce::Component::SafePointer<Chooser> view(panel);
-        panel->status.setText(retryQuarantine ? "Retrying failed effects..."
-                                              : "Checking installed effects...",
+        panel->status.setText(retryQuarantine ? juce::String::fromUTF8("Retrying failed plug-ins…")
+                                              : juce::String::fromUTF8("Checking installed plug-ins…"),
                               juce::dontSendNotification);
         worker.submit(
             [safe, view, registry, exe, folder, retryQuarantine, extraRoots, targetPath, serial, gate,
@@ -981,7 +1073,8 @@ class HostedRackView final : public juce::Component
                                     view->snapshot = snapshot;
                                     view->populate();
                                     view->status.setText(
-                                        "Cached effects / checking installed registrations...",
+                                        juce::String::fromUTF8(
+                                            "Showing cached results while checking installed plug-ins…"),
                                         juce::dontSendNotification);
                                 }
                             });
@@ -1014,10 +1107,9 @@ class HostedRackView final : public juce::Component
                             return;
                         view->snapshot = snapshot;
                         view->populate();
-                        view->status.setText(failure.isEmpty() ? "Scan complete. Select a candidate for its "
-                                                                 "exact layout and failure details."
-                                                               : failure,
-                                             juce::dontSendNotification);
+                        view->status.setText(
+                            failure.isEmpty() ? "Scan complete. Select a plug-in to view details." : failure,
+                            juce::dontSendNotification);
                     });
             });
     }

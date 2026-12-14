@@ -26,13 +26,16 @@ class PluginProcessPanel final : public juce::Component, private juce::Timer, pr
     void updateAudition();
     IconButton transport{"Play processed audition (Space)", ActionIcon::play};
     juce::ComboBox interpretation, plugins;
-    juce::TextEditor subset, search;
+    juce::TextEditor subset;
+    ui::ListSearch search;
     juce::ToggleButton mean{"All-channel Mono mean"}, bypass{"Bypass"}, normalize{"Normalize to -1 dB"},
         split{"Split mono"};
-    ui::TextActionButton prepare{"Prepare input"}, scan{"Scan"}, retry{"Retry quarantined"},
-        location{"Choose VST3 folder"}, preview{"Preview"}, compare{"Audition Processed"},
-        copy{"Create Copy"}, print{"Print to Design"}, index{"Add to Library"}, cancel{"Cancel Processing"},
-        undo{"Undo"}, redo{"Redo"}, reset{"Reset"}, save{"Save job"}, open{"Open job"};
+    IconButton prepare{"Prepare input", ActionIcon::processing, true},
+        preview{"Preview", ActionIcon::render, true}, scan{"Scan", ActionIcon::refresh, true},
+        location{"VST3 folder", ActionIcon::folder, true};
+    ui::TextActionButton retry{"Retry quarantined"}, compare{"Audition Processed"}, copy{"Create Copy"},
+        print{"Print to Design"}, index{"Add to Library"}, cancel{"Cancel Processing"}, undo{"Undo"},
+        redo{"Redo"}, reset{"Reset"}, save{"Save job"}, open{"Open job"};
     juce::Slider tail;
     juce::OwnedArray<juce::Slider> parameterSliders;
 

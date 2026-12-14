@@ -53,6 +53,8 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         };
         setupShell();
         restoreAppearance();
+        // Detached JUCE menus, dialogs and callouts do not inherit the launching control's style.
+        juce::LookAndFeel::setDefaultLookAndFeel(&shellLook);
         trimWaveformCache();
         resolveLink = std::make_unique<sp::ResolveLinkController>(designer.session);
         resolveLink->outputLatency = [this] { return (int64_t)(juce::int64)library.audioClient().status()["outputLatencySamples"]; };
@@ -100,6 +102,8 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         generation.reset();
         preferences.setValue("monitorVolume", library.audioClient().monitorGain());
         preferences.saveIfNeeded();
+        juce::PopupMenu::dismissAllActiveMenus();
+        juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
         shell.setLookAndFeel(nullptr);
         setLookAndFeel(nullptr);
     }

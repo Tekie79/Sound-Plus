@@ -82,13 +82,87 @@ class LookAndFeel : public juce::LookAndFeel_V4
             g.drawRoundedRectangle(.75f, .75f, w - 1.5f, h - 1.5f, 6.f, 1.5f);
         }
     }
+    int getPopupMenuBorderSize() override
+    {
+        return 5;
+    }
+    juce::Font getPopupMenuFont() override
+    {
+        return juce::Font(juce::FontOptions(13.5f));
+    }
+    void getIdealPopupMenuItemSize(const juce::String &label, bool separator, int standard, int &width,
+                                   int &height) override
+    {
+        width = separator ? 56
+                          : std::clamp(juce::roundToInt(juce::GlyphArrangement::getStringWidth(
+                                           getPopupMenuFont(), label)) +
+                                           60,
+                                       176, 420);
+        height = separator ? 9 : std::max(29, standard);
+    }
+    void getIdealPopupMenuSectionHeaderSizeWithOptions(const juce::String &, int, int &width, int &height,
+                                                       const juce::PopupMenu::Options &) override
+    {
+        // A long project or track name must not size the entire menu.
+        width = 202;
+        height = 28;
+    }
     void drawPopupMenuBackground(juce::Graphics &g, int w, int h) override
     {
-        g.fillAll(surface);
+        auto area = juce::Rectangle<float>(0, 0, (float)w, (float)h).reduced(.5f);
+        g.setColour(surface);
+        g.fillRoundedRectangle(area, 9);
         g.setColour(line);
-        g.drawRect(0, 0, w, h);
+        g.drawRoundedRectangle(area, 9, 1);
     }
-    juce::Font getPopupMenuFont() override { return juce::Font(juce::FontOptions(14.f)); }
+    void drawPopupMenuSectionHeader(juce::Graphics &g, const juce::Rectangle<int> &area,
+                                    const juce::String &label) override
+    {
+        g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
+        g.setColour(muted);
+        g.drawText(label, area.reduced(10, 0), juce::Justification::centredLeft, true);
+    }
+    void drawPopupMenuItem(juce::Graphics &g, const juce::Rectangle<int> &area, bool separator, bool enabled,
+                           bool highlighted, bool ticked, bool submenu, const juce::String &label,
+                           const juce::String &shortcut, const juce::Drawable *icon,
+                           const juce::Colour *custom) override
+    {
+        if (separator)
+        {
+            g.setColour(line);
+            g.drawHorizontalLine(area.getCentreY(), area.getX() + 9.f, area.getRight() - 9.f);
+            return;
+        }
+        if (highlighted && enabled)
+        {
+            g.setColour(accent.withAlpha(.17f));
+            g.fillRoundedRectangle(area.toFloat().reduced(1, .5f), 5);
+        }
+        auto row = area.reduced(6, 0);
+        auto leading = row.removeFromLeft(22).withSizeKeepingCentre(15, 15).toFloat();
+        auto tone = !enabled                ? icons::Tone::disabled
+                    : ticked || highlighted ? icons::Tone::selected
+                                            : icons::Tone::normal;
+        if (ticked)
+            icons::draw(g, ActionIcon::check, leading, tone);
+        else if (icon)
+            icon->drawWithin(g, leading, juce::RectanglePlacement::centred, enabled ? 1.f : .5f);
+        if (submenu)
+            icons::draw(g, ActionIcon::chevron,
+                        row.removeFromRight(17).withSizeKeepingCentre(13, 13).toFloat(), tone);
+        if (shortcut.isNotEmpty())
+        {
+            juce::Font font(juce::FontOptions(11.5f));
+            g.setFont(font);
+            g.setColour(enabled ? muted : button::disabled);
+            int w = juce::roundToInt(juce::GlyphArrangement::getStringWidth(font, shortcut)) + 12;
+            g.drawText(shortcut, row.removeFromRight(std::min(row.getWidth() / 2, w)),
+                       juce::Justification::centredRight, true);
+        }
+        g.setFont(getPopupMenuFont());
+        g.setColour(!enabled ? button::disabled : custom ? *custom : ticked ? accent : text);
+        g.drawText(label, row.reduced(2, 0), juce::Justification::centredLeft, true);
+    }
     void drawCallOutBoxBackground(juce::CallOutBox &, juce::Graphics &g, const juce::Path &path,
                                   juce::Image &) override
     {
@@ -97,16 +171,41 @@ class LookAndFeel : public juce::LookAndFeel_V4
         g.setColour(line);
         g.strokePath(path, juce::PathStrokeType(1.f));
     }
-    void drawComboBox(juce::Graphics &g, int width, int height, bool, int, int, int, int,
+    juce::Font getComboBoxFont(juce::ComboBox &box) override
+    {
+        return juce::Font(juce::FontOptions(box.getHeight() < 25 ? 12.f : 13.f));
+    }
+    void positionComboBoxText(juce::ComboBox &box, juce::Label &label) override
+    {
+        label.setFont(getComboBoxFont(box));
+        label.setMinimumHorizontalScale(.92f);
+        label.setBounds(5, 1, std::max(0, box.getWidth() - 29), std::max(0, box.getHeight() - 2));
+    }
+    juce::PopupMenu::Options getOptionsForComboBoxPopupMenu(juce::ComboBox &box, juce::Label &label) override
+    {
+        return LookAndFeel_V4::getOptionsForComboBoxPopupMenu(box, label)
+            .withMinimumWidth(std::clamp(box.getWidth(), 176, 420))
+            .withStandardItemHeight(30);
+    }
+    void drawComboBox(juce::Graphics &g, int width, int height, bool down, int, int, int, int,
                       juce::ComboBox &box) override
     {
-        g.setColour(box.isMouseOver() ? raised : surface);
-        g.fillRoundedRectangle(.5f, .5f, width - 1.f, height - 1.f, 6);
-        g.setColour(box.hasKeyboardFocus(true) ? button::focus : line);
-        g.drawRoundedRectangle(.5f, .5f, width - 1.f, height - 1.f, 6, 1);
-        const float arrowX = width <= 32 ? (width - 13.f) * .5f : width - 23.f;
-        icons::draw(g, ActionIcon::chevronDown, {arrowX, (height - 13.f) * .5f, 13, 13},
-                    box.isEnabled() ? icons::Tone::normal : icons::Tone::disabled);
+        auto bounds = juce::Rectangle<float>(0, 0, (float)width, (float)height).reduced(.5f);
+        const bool open = box.isPopupActive() || down;
+        const bool over = box.isEnabled() && box.isMouseOver(true);
+        g.setColour((open || over ? raised : background).withAlpha(box.isEnabled() ? 1.f : .5f));
+        g.fillRoundedRectangle(bounds, 6);
+        g.setColour(open ? accent : box.hasKeyboardFocus(true) ? button::focus : over ? muted : line);
+        g.drawRoundedRectangle(bounds, 6, open ? 1.5f : 1.f);
+        const float arrowX = width <= 32 ? (width - 14.f) * .5f : width - 21.f;
+        const juce::Rectangle<float> arrow{arrowX, (height - 14.f) * .5f, 14, 14};
+        if (open)
+            g.addTransform(juce::AffineTransform::rotation(juce::MathConstants<float>::pi, arrow.getCentreX(),
+                                                           arrow.getCentreY()));
+        icons::draw(g, ActionIcon::chevronDown, arrow,
+                    !box.isEnabled() ? icons::Tone::disabled
+                    : open           ? icons::Tone::selected
+                                     : icons::Tone::normal);
     }
     juce::Label *createSliderTextBox(juce::Slider &slider) override
     {

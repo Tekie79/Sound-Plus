@@ -38,6 +38,26 @@ struct DesignerViewTestAccess
 {
     static void run(DesignerView &view, DesignDocument d, const juce::File &saved)
     {
+        {
+            const auto longName = juce::String::repeatedString("Long cue name ", 40);
+            ui::ChoiceBrowser picker(
+                "Add effect", longName, "Find a sound",
+                {{"Radio", "Narrow band", "filter", [] {}}, {"Canyon", "Echo", "delay", [] {}, true}});
+            check(picker.getWidth() <= 370 && picker.getNumRows() == 2,
+                  "A long track name cannot expand the effect list");
+            picker.setQuery("DELAY canyon");
+            check(picker.getNumRows() == 1 && picker.getNameForRow(0).contains("active"),
+                  "Picker combines keywords and labels without losing the active target");
+            picker.setQuery("not a match");
+            check(picker.getNumRows() == 0 && picker.getNameForRow(0).isEmpty(),
+                  "Empty search cannot return a stale choice");
+            picker.setQuery({});
+            check(picker.getNumRows() == 2, "Clearing the search restores all choices");
+            ui::LookAndFeel look;
+            int width, height;
+            look.getIdealPopupMenuItemSize(longName, false, 0, width, height);
+            check(width <= 420 && height >= 28, "Bound long labels and retain easy pointer targets");
+        }
         view.session.protectStartupEdits();
         view.session.document = d;
         view.session.selectedIds = {d.selectedLayer};
@@ -185,8 +205,9 @@ struct DesignerViewTestAccess
                     label && label->isEditable() && label->getText() == originalName)
                     name = label;
         check(name != nullptr, "Visible audio header has an editable name");
-        name->showEditor();
-        check(name->getCurrentTextEditor() != nullptr, "Track name editor opened");
+        check(view.tracks->keyPressed(juce::KeyPress(juce::KeyPress::F2Key)) &&
+                  name->getCurrentTextEditor() != nullptr,
+              "F2 opens the selected track name editor");
         name->getCurrentTextEditor()->setText("  Hall Foley  ", false);
         for (int tick = 0; tick < 15; ++tick)
             view.tracks->transportTick();

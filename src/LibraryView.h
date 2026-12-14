@@ -216,6 +216,7 @@ class LibraryView final : public juce::Component,
     juce::String navigationName(int) const;
     void chooseNavigation(int);
     void selectCollectionScope(const juce::String &);
+    void chooseScope();
     void collectionMenu(bool selection = false, const juce::String &node = {},
                         juce::Rectangle<int> menuAnchor = {});
     std::vector<std::pair<juce::String, juce::String>> collectionChoices() const;

@@ -102,7 +102,7 @@ struct MultitrackEditor::Header final : juce::Component
         name.setEditable(false, id != "master");
         if (id != "master")
         {
-            name.setTooltip("Double-click to rename. Drag empty header space to reorder.");
+            name.setTooltip("Double-click to rename or press F2. Drag empty header space to reorder.");
             name.onEditorShow = [this] { editor.session.protectStartupEdits(); };
         }
         name.onTextChange = [this]
@@ -251,6 +251,13 @@ struct MultitrackEditor::Header final : juce::Component
     }
     void mouseDown(const juce::MouseEvent &e) override
     {
+        if (e.originalComponent == &name && name.isEditable() && e.getNumberOfClicks() == 2 &&
+            !e.mods.isPopupMenu())
+        {
+            // Do not let the reorder gesture take focus away from the inline editor.
+            name.showEditor();
+            return;
+        }
         editor.mouseDown(e.getEventRelativeTo(&editor));
     }
     void mouseDrag(const juce::MouseEvent &e) override
@@ -800,7 +807,9 @@ void MultitrackEditor::trackMenu(const juce::String &id, const juce::PopupMenu::
     }
     m.addSubMenu("Add track", trackCreationChoices());
     m.addSeparator();
-    m.addItem(5, "Rename track");
+    juce::PopupMenu::Item rename("Rename track");
+    rename.shortcutKeyDescription = "F2";
+    m.addItem(rename.setID(5));
     m.addItem(6, "Track colour");
     if (t->kind != TrackKind::folder)
     {
@@ -1640,6 +1649,14 @@ void MultitrackEditor::focusLost(FocusChangeType)
 }
 bool MultitrackEditor::keyPressed(const juce::KeyPress &k)
 {
+    if (k == juce::KeyPress::F2Key)
+        for (auto *header : headers)
+            if (header->id == session.document.selectedTrack && header->isVisible() &&
+                header->name.isEditable() && header->contextValid())
+            {
+                header->name.showEditor();
+                return true;
+            }
     auto c = juce::CharacterFunctions::toLowerCase((juce::juce_wchar)k.getKeyCode());
     if (k.getModifiers().isCommandDown() && c == 'e')
     {

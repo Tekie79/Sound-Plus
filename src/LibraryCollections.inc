@@ -32,9 +32,10 @@ void LibraryView::rebuildNavigation()
     navigationRows.push_back({"heading", {}, "Sources", 0, 0, false});
     navigationRows.push_back({"source", {}, "All sources", 0, totalSources, false});
     for (auto &r : snapshot.roots)
-        navigationRows.push_back({"source", r.id,
-                                  juce::File(r.path).getFileName() + (r.online ? "" : " · Offline"), 0,
-                                  r.discovered, false});
+        navigationRows.push_back(
+            {"source", r.id,
+             juce::File(r.path).getFileName() + (r.online ? "" : juce::String::fromUTF8(" · Offline")), 0,
+             r.discovered, false});
     sources.updateContent();
     sources.repaint();
     updateScope();
@@ -274,6 +275,75 @@ void LibraryView::showAddToCollection()
     addCollectionDestinations(menu, selectedBookmarks());
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&addToCollection).withParentComponent(this));
 }
+void LibraryView::chooseScope()
+{
+    juce::Component::SafePointer<LibraryView> safe(this);
+    std::vector<ui::ChoiceBrowser::Entry> entries;
+    auto scope = [&](const juce::String &id, const juce::String &label, const juce::String &group)
+    {
+        entries.push_back({label,
+                           group,
+                           {},
+                           [safe, id]
+                           {
+                               if (!safe)
+                                   return;
+                               if (id.isEmpty())
+                                   return safe->clearScope.onClick();
+                               if (id == "favorites" || id == "recent" ||
+                                   std::any_of(safe->snapshot.organization.nodes.begin(),
+                                               safe->snapshot.organization.nodes.end(),
+                                               [&](auto &node) { return node.id == id; }))
+                                   safe->selectCollectionScope(id);
+                           },
+                           collectionScope == id && (id.isNotEmpty() || rootFilter.isEmpty())});
+    };
+    scope({}, "All Sounds", "Library");
+    scope("favorites", "Favorites", "Library");
+    scope("recent", "Recently Used", "Library");
+    for (const auto &[id, path] : collectionChoices())
+        scope(id, path, "Collection");
+    for (auto &smart : snapshot.organization.smart)
+        entries.push_back({smart.name, "Smart", smart.query, [safe, id = smart.id]
+                           {
+                               if (!safe)
+                                   return;
+                               for (int i = 0; i < (int)safe->navigationRows.size(); ++i)
+                                   if (auto &r = safe->navigationRows[(size_t)i];
+                                       r.kind == "smart" && r.id == id)
+                                       return safe->chooseNavigation(i);
+                           }});
+    auto source = [&](const juce::String &id, const juce::String &label, const juce::String &path)
+    {
+        entries.push_back({label, "Source", path,
+                           [safe, id]
+                           {
+                               if (!safe)
+                                   return;
+                               for (int i = 0; i < (int)safe->navigationRows.size(); ++i)
+                                   if (auto &r = safe->navigationRows[(size_t)i];
+                                       r.kind == "source" && r.id == id)
+                                       return safe->chooseNavigation(i);
+                           },
+                           rootFilter == id && id.isNotEmpty()});
+    };
+    if (rootFilter.isNotEmpty())
+        source({}, "All sources", {});
+    for (const auto &root : snapshot.roots)
+        source(root.id, juce::File(root.path).getFileName() + (root.online ? "" : " (offline)"), root.path);
+
+    auto panel = std::make_unique<ui::ChoiceBrowser>("Browse sounds", collectionSelector.getButtonText(),
+                                                     "Find a collection or source", std::move(entries), 328);
+    if (collectionScope.isNotEmpty() && collectionScope != "favorites" && collectionScope != "recent")
+        panel->setShortcut("Manage collection", ActionIcon::more,
+                           [safe, id = collectionScope]
+                           {
+                               if (safe)
+                                   safe->collectionMenu(false, id);
+                           });
+    ui::ChoiceBrowser::show(std::move(panel), collectionSelector);
+}
+
 void LibraryView::collectionMenu(bool selection, const juce::String &node, juce::Rectangle<int> menuAnchor)
 {
     juce::PopupMenu menu;
@@ -476,7 +546,8 @@ void LibraryView::collectionMenu(bool selection, const juce::String &node, juce:
                 }
             });
         for (auto &r : snapshot.roots)
-            add(roots, juce::File(r.path).getFileName() + (r.online ? "" : " · Offline"),
+            add(roots,
+                juce::File(r.path).getFileName() + (r.online ? "" : juce::String::fromUTF8(" · Offline")),
                 [safe, id = r.id]
                 {
                     if (safe)
@@ -556,7 +627,8 @@ void LibraryView::collectionMenu(bool selection, const juce::String &node, juce:
                             return;
                         const auto folder = c.getResult();
                         const auto db = safe->library.catalogFile();
-                        safe->setStatusNote("Writing " + juce::String((int)items.size()) + " tagged copies…");
+                        safe->setStatusNote("Writing " + juce::String((int)items.size()) +
+                                            juce::String::fromUTF8(" tagged copies…"));
                         juce::Thread::launch([safe, items, folder, db]
                         {
                             int written = 0;

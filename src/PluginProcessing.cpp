@@ -27,6 +27,12 @@ juce::String pluginFormatLabel(const juce::var &plugin)
         return (int)plugin["auVersion"] == 3 ? "AUv3" : "AUv2";
     return plugin["format"].toString();
 }
+bool matchesPluginSearch(const juce::var &p, const juce::StringArray &terms, const juce::String &extra)
+{
+    const auto fields = p["name"].toString() + " " + p["vendor"].toString() + " " + p["category"].toString() +
+                        " " + p["format"].toString() + " " + pluginFormatLabel(p) + " " + extra;
+    return std::all_of(terms.begin(), terms.end(), [&](auto &t) { return fields.containsIgnoreCase(t); });
+}
 juce::String pluginParameterSchemaSignature(const juce::var &parameters)
 {
     juce::Array<juce::var> fields;
@@ -69,7 +75,7 @@ juce::StringArray pluginDisplayNames(const juce::Array<juce::var> &plugins)
                     if (before[i] == before[j] && plugins[i][key] != plugins[j][key])
                         differs = true;
                 if (differs && detail.isNotEmpty())
-                    names.set(i, before[i] + " · " + detail);
+                    names.set(i, before[i] + juce::String::fromUTF8(" · ") + detail);
             }
     }
     auto before = names;
@@ -80,7 +86,7 @@ juce::StringArray pluginDisplayNames(const juce::Array<juce::var> &plugins)
             for (int j = 0; j < i; ++j)
                 if (before[j] == before[i])
                     ++ordinal;
-            names.set(i, before[i] + " · " + juce::String(ordinal));
+            names.set(i, before[i] + juce::String::fromUTF8(" · ") + juce::String(ordinal));
         }
     return names;
 }
@@ -1010,6 +1016,7 @@ namespace sp
 juce::Array<juce::var> pluginCandidateRows(const juce::var &snapshot, const ChannelLayout &bus,
                                            const juce::String &query, bool attentionOnly, bool instruments)
 {
+    const auto terms = juce::StringArray::fromTokens(query.trim(), " \t", "");
     juce::Array<juce::var> rows;
     if (auto *entries = snapshot["entries"].getArray())
         for (auto &entry : *entries)
@@ -1089,10 +1096,9 @@ juce::Array<juce::var> pluginCandidateRows(const juce::var &snapshot, const Chan
                 set(row, "lastAttempt", entry["lastAttempt"]);
                 set(row, "layouts", p["layouts"]);
                 set(row, "diagnostics", entry["diagnostics"]);
-                auto haystack = p["name"].toString() + p["vendor"].toString() + p["category"].toString() +
-                                p["format"].toString() + state + reason + entry["path"].toString();
+                auto extra = state + " " + reason + " " + entry["path"].toString();
                 set(row, "matchesFilter",
-                    haystack.containsIgnoreCase(query) && (!attentionOnly || state != "Available"));
+                    matchesPluginSearch(p, terms, extra) && (!attentionOnly || state != "Available"));
                 rows.add(row);
             }
         }

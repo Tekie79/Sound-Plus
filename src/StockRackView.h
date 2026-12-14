@@ -2,6 +2,7 @@
 #include "DesignSession.h"
 #include "TrackModel.h"
 #include "DesignControls.h"
+#include "ChoiceBrowser.h"
 #include "PerformanceState.h"
 #include "HostedRackView.h"
 #include "OrderedInsertList.h"
@@ -137,49 +138,51 @@ class StockRackView final : public juce::Component
         };
         add.onClick = [this]
         {
-            auto target = owner;
-            juce::PopupMenu menu;
+            const auto target = owner;
             auto *fx = rack(target);
-            bool canStock = fx && fx->size() < 8;
-            menu.addSectionHeader(heading.getText());
-            menu.addItem(1001, "Thin walls   /   Muffled", canStock);
-            menu.addItem(1002, "Radio   /   Narrow band", canStock);
-            menu.addItem(1003, "Small room   /   Early reflections", canStock);
-            menu.addItem(1004, "Canyon   /   Distant echo", canStock);
-            menu.addSectionHeader("All effects");
-            menu.addItem(1, "Gain", canStock);
-            menu.addItem(2, "Filter", canStock);
-            menu.addItem(3, "Delay", canStock);
-            menu.addItem(4, "Reverb", canStock);
-            for (size_t n = 0; n < nativeEffectDefinitions().size(); ++n)
-            {
-                auto &d = nativeEffectDefinitions()[n];
-                if (nativeDSPAvailable(d.type))
-                    menu.addItem(10 + (int)n, d.name, canStock);
-            }
-            if (external)
-            {
-                menu.addSeparator();
-                menu.addItem(5, juce::String::fromUTF8("Plug-in…"),
-                             external->currentRack() && external->currentRack()->slots.size() < 8);
-            }
+            if (!fx || session.takeBusy() || session.document.activeTake.isNotEmpty())
+                return;
             juce::Component::SafePointer<StockRackView> safe(this);
-            menu.showMenuAsync(
-                juce::PopupMenu::Options().withTargetComponent(add),
-                [safe, target](int choice)
-                {
-                    if (safe && choice >= 1001 && choice <= 1004)
-                        safe->append(target, choice == 1004 ? "delay" : choice == 1003 ? "reverb" : "filter", choice);
-                    else if (safe && choice == 5 && safe->external && safe->rack(target))
-                        safe->external->chooseEffectFor(
-                            {target.document, target.variation, target.layer, target.generation},
-                            safe->add.getScreenBounds());
-                    else if (safe && choice >= 10 && choice < 10 + (int)nativeEffectDefinitions().size())
-                        safe->append(target, nativeEffectDefinitions()[(size_t)choice - 10].type);
-                    else if (safe && choice >= 1 && choice <= 4)
-                        safe->append(target,
-                                     juce::StringArray{"gain", "filter", "delay", "reverb"}[choice - 1]);
-                });
+            std::vector<ui::ChoiceBrowser::Entry> entries;
+            auto offer = [&](juce::String label, juce::String group, juce::String type,
+                             juce::String keywords = {}, int preset = 0)
+            {
+                if (fx->size() >= 8)
+                    return;
+                entries.push_back({label, group, keywords + " " + type, [safe, target, type, preset]
+                                   {
+                                       if (safe && safe->add.isEnabled() &&
+                                           safe->owner.layer == target.layer && safe->rack(target) &&
+                                           !safe->session.takeBusy() &&
+                                           safe->session.document.activeTake.isEmpty())
+                                           safe->append(target, type, preset);
+                                   }});
+            };
+            offer("Thin walls", "Muffled", "filter", "preset distant door", 1001);
+            offer("Radio", "Narrow band", "filter", "preset phone", 1002);
+            offer("Small room", "Reflections", "reverb", "preset space", 1003);
+            offer("Canyon", "Distant echo", "delay", "preset space", 1004);
+            offer("Gain", "Level", "gain", "volume");
+            offer("Filter", "Tone", "filter", "frequency");
+            offer("Delay", "Time", "delay", "echo");
+            offer("Reverb", "Space", "reverb", "room");
+            for (const auto &d : nativeEffectDefinitions())
+                if (nativeDSPAvailable(d.type))
+                    offer(d.name, "Built-in", d.type);
+            auto panel = std::make_unique<ui::ChoiceBrowser>(
+                "Add effect", heading.getTooltip(), "Search effects and presets", std::move(entries));
+            if (external && external->currentRack() && external->currentRack()->slots.size() < 8)
+                panel->setShortcut("Browse plug-ins", ActionIcon::processPlugin,
+                                   [safe, target]
+                                   {
+                                       if (safe && safe->external && safe->owner.layer == target.layer &&
+                                           safe->rack(target) && !safe->session.takeBusy() &&
+                                           safe->session.document.activeTake.isEmpty())
+                                           safe->external->chooseEffectFor({target.document, target.variation,
+                                                                            target.layer, target.generation},
+                                                                           safe->add.getScreenBounds());
+                                   });
+            ui::ChoiceBrowser::show(std::move(panel), add);
         };
         remove.onClick = [this]
         { editSlot("Remove insert", [](auto &fx, size_t i) { fx.erase(fx.begin() + (int)i); }); };
@@ -405,7 +408,9 @@ class StockRackView final : public juce::Component
                     name = "Clip   /   " + l.name;
         if (auto *t = findTrack(session.document.activeMix(), owner.layer))
             name = (t->kind == TrackKind::groupBus ? "Group   /   " : "Track   /   ") + t->name;
-        heading.setText(name, juce::dontSendNotification);
+        // Avoid JUCE wrapping a long filename onto a second, clipped line beside Add effect.
+        const auto targetLabel = name.fromLastOccurrenceOf("   /   ", false, false);
+        heading.setText(targetLabel.isEmpty() ? name : targetLabel, juce::dontSendNotification);
         heading.setTooltip(name);
         add.setTooltip("Add an effect to " + name);
         if (external)
@@ -484,11 +489,11 @@ class StockRackView final : public juce::Component
 
                             item.bypass = e.bypass;
                             if (chain->hosted.bypass)
-                                item.name += " · group bypassed";
+                                item.name += juce::String::fromUTF8(" · group bypassed");
                             auto path = plugin["path"].toString();
                             item.unavailable = !path.startsWith("AudioUnit:") && !juce::File(path).exists();
                             if (!item.unavailable && session.liveInsertProblem(e.id).isNotEmpty())
-                                item.name += " · unavailable";
+                                item.name += juce::String::fromUTF8(" · unavailable");
                         }
                 items.push_back(item);
             }
@@ -675,7 +680,7 @@ class StockRackView final : public juce::Component
     std::unique_ptr<juce::FileChooser> presetChooser;
     OrderedInsertList orderedList;
     std::unique_ptr<HostedRackView> external;
-    juce::Label heading;
+    ui::SingleLineLabel heading;
     IconButton add{"Add effect", ActionIcon::addEffect, true}, remove{"Remove insert", ActionIcon::trash},
         up{"Move insert up", ActionIcon::up}, down{"Move insert down", ActionIcon::down},
         bypass{"Effect enabled", ActionIcon::effectEnabled},

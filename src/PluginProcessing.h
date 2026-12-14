@@ -9,6 +9,7 @@ juce::String processingHash(const juce::File &);
 std::vector<juce::File> defaultVst3Locations();
 juce::String pluginEffectGroup(const juce::var &);
 juce::String pluginFormatLabel(const juce::var &);
+bool matchesPluginSearch(const juce::var &, const juce::StringArray &terms, const juce::String &extra = {});
 inline constexpr int pluginProbePolicy = 4;
 juce::String pluginParameterSchemaSignature(const juce::var &);
 juce::StringArray pluginDisplayNames(const juce::Array<juce::var> &);

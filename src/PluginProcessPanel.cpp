@@ -89,7 +89,10 @@ PluginProcessPanel::PluginProcessPanel(PluginInput input, juce::File workspace, 
         if (!dynamic_cast<juce::TextEditor *>(c))
             c->addKeyListener(this);
     }
-    label(heading, "Process with Plug-in");
+    for (auto *button : {&prepare, &scan, &location, &preview})
+        button->setIconSize(15);
+    location.setTooltip("Add a VST3 folder and scan for effects");
+    label(heading, "Plug-in processing");
     heading.setColour(juce::Label::textColourId, ui::text);
     heading.setFont(juce::FontOptions(18.f, juce::Font::bold));
     label(inputSummary, selected.scope + ": " + selected.source.name);
@@ -100,7 +103,7 @@ PluginProcessPanel::PluginProcessPanel(PluginInput input, juce::File workspace, 
     label(physicalLabel, "Physical inputs (one-based)");
     label(roleLabel, "Ordered input roles");
     label(tailLabel, "Tail cap (seconds)");
-    label(parameterSummary, "Generic controls | normalized 0-1; plugin text in tooltips");
+    label(parameterSummary, "Parameters (0 to 1)    /    Hover for plug-in values");
     normalize.setTooltip("Requested normalization. The waveform summary identifies the actual "
                          "audible/deliverable representation, including a raw fallback after failure.");
     subset.setTitle("Physical input subset, comma separated");
@@ -146,8 +149,13 @@ PluginProcessPanel::PluginProcessPanel(PluginInput input, juce::File workspace, 
         }
     };
     search.setTitle("Search plugin name or vendor");
-    search.setTextToShowWhenEmpty("Search plugin / vendor", ui::muted);
+    search.setTextToShowWhenEmpty("Search name, vendor or format", ui::muted);
     search.onTextChange = [this] { populatePlugins(); };
+    search.onReturnKey = [this]
+    {
+        if (plugins.isEnabled() && !choices.empty())
+            plugins.showPopup();
+    };
     plugins.setTitle("Compatible installed effect");
     plugins.setTextWhenNothingSelected("Scan and choose an effect");
     plugins.onChange = [this]
@@ -304,6 +312,7 @@ void PluginProcessPanel::populatePlugins()
     choices.clear();
     int active = 0;
     juce::StringArray unavailable;
+    const auto terms = juce::StringArray::fromTokens(search.getText().trim(), " \t", "");
     std::vector<juce::var> grouped;
     if (auto *entries = session.discovery["entries"].getArray())
         for (auto &entry : *entries)
@@ -315,9 +324,7 @@ void PluginProcessPanel::populatePlugins()
                 continue;
             if (auto *list = entry["plugins"].getArray())
                 for (auto &p : *list)
-                    if ((p["name"].toString() + " / " + p["vendor"].toString() + " / " +
-                         p["category"].toString())
-                            .containsIgnoreCase(search.getText()))
+                    if (!(bool)p["instrument"] && matchesPluginSearch(p, terms, pluginEffectGroup(p)))
                         grouped.push_back(p);
         }
     std::sort(grouped.begin(), grouped.end(),
@@ -376,11 +383,17 @@ void PluginProcessPanel::populatePlugins()
     }
     if (!session.busy && !unavailable.isEmpty())
         status.setText(session.status + "\n" + unavailable[0], juce::dontSendNotification);
+    plugins.setTextWhenNothingSelected(
+        !session.input.isObject() ? "Prepare input to choose an effect"
+        : !choices.empty()        ? juce::String::fromUTF8("Choose an effect  ·  ") +
+                                 juce::String((int)choices.size()) + " compatible"
+        : search.getText().trim().isNotEmpty() ? "No matches for this input"
+                                               : "No compatible effects found. Scan or add a VST3 folder.");
     plugins.setSelectedId(active, juce::dontSendNotification);
     auto metadata = active > 0 ? choices[(size_t)active - 1] : juce::var();
     auto selectedDetails = metadata.isObject()
-                               ? metadata["vendor"].toString() + " · " + pluginFormatLabel(metadata) + "\n" +
-                                     metadata["path"].toString()
+                               ? metadata["vendor"].toString() + juce::String::fromUTF8(" · ") +
+                                     pluginFormatLabel(metadata) + "\n" + metadata["path"].toString()
                                : "Choose one compatible native effect";
     plugins.setTooltip(unavailable.isEmpty() ? selectedDetails : unavailable.joinIntoString("\n"));
     retry.setTooltip(unavailable.joinIntoString("\n"));
@@ -449,6 +462,8 @@ void PluginProcessPanel::refresh()
     compare.setEnabled(session.ready() && !audio.captureBusy());
     cancel.setEnabled(session.canCancel());
     prepare.setEnabled(!session.busy);
+    prepare.setPrimary(!session.input.isObject());
+    preview.setPrimary(preview.isEnabled() && !session.ready());
     plugins.setEnabled(session.input.isObject() && !session.busy);
     tail.setEnabled(session.settings.isObject() && !session.busy);
     normalize.setEnabled(session.settings.isObject() && !session.busy);
@@ -711,6 +726,18 @@ bool PluginProcessPanel::waveformBindingNeedsRefresh() const
 void PluginProcessPanel::paint(juce::Graphics &g)
 {
     g.fillAll(ui::background);
+    auto parameters = parameterViewport.getBounds();
+    g.setColour(ui::surface);
+    g.fillRoundedRectangle(parameters.toFloat(), 7);
+    if (parameterSliders.isEmpty())
+    {
+        g.setColour(ui::muted);
+        g.setFont(juce::FontOptions(13.f));
+        g.drawText(!session.input.isObject()      ? "Prepare input to see compatible effects."
+                   : !session.settings.isObject() ? "Choose an effect to edit its parameters."
+                                                  : "This effect has no editable parameters.",
+                   parameters, juce::Justification::centred);
+    }
     for (int y : {60, 450})
     {
         g.setColour(ui::surface);
@@ -746,10 +773,10 @@ void PluginProcessPanel::resized()
     interpretation.setBounds(188, 126, 160, 26);
     mean.setBounds(358, 126, 180, 26);
     prepare.setBounds(w - 138, 126, 122, 26);
-    search.setBounds(16, 160, 210, 26);
-    scan.setBounds(230, 160, 56, 26);
-    retry.setBounds(290, 160, 130, 26);
-    location.setBounds(426, 160, 170, 26);
+    search.setBounds(16, 159, w - 400, 29);
+    scan.setBounds(w - 378, 159, 78, 29);
+    retry.setBounds(w - 294, 159, 142, 29);
+    location.setBounds(w - 146, 159, 130, 29);
     plugins.setBounds(16, 194, w - 32, 28);
     parameterSummary.setBounds(16, 228, w - 200, 22);
     undo.setBounds(w - 188, 226, 52, 26);

@@ -4,6 +4,50 @@
 #include <optional>
 namespace sp::ui
 {
+// Keep the full name available to assistive technology even on narrow inspectors.
+class SingleLineLabel final : public juce::Label
+{
+  public:
+    void paint(juce::Graphics &g) override
+    {
+        g.setFont(getFont());
+        g.setColour(findColour(textColourId));
+        g.drawText(getText(), getLocalBounds().reduced(4, 0), getJustificationType(), true);
+    }
+};
+class ListSearch final : public juce::TextEditor
+{
+  public:
+    ListSearch()
+    {
+        setIndents(31, 6);
+        setFont(juce::FontOptions(14.f));
+    }
+    void paintOverChildren(juce::Graphics &g) override
+    {
+        TextEditor::paintOverChildren(g);
+        icons::draw(g, ActionIcon::similar, juce::Rectangle<float>(9, getHeight() * .5f - 7.5f, 15, 15),
+                    icons::Tone::normal);
+        // JUCE normally hides the hint immediately when the picker takes focus.
+        if (hasKeyboardFocus(false) && getTotalNumChars() == 0)
+        {
+            g.setColour(muted);
+            g.setFont(getFont());
+            g.drawText(getTextToShowWhenEmpty(), getLocalBounds().withTrimmedLeft(getLeftIndent() + 4),
+                       juce::Justification::centredLeft, true);
+        }
+    }
+    std::function<void(int)> move;
+    bool keyPressed(const juce::KeyPress &k) override
+    {
+        if (move && (k == juce::KeyPress::upKey || k == juce::KeyPress::downKey))
+        {
+            move(k == juce::KeyPress::upKey ? -1 : 1);
+            return true;
+        }
+        return TextEditor::keyPressed(k);
+    }
+};
 // Compare against the committed value. An unchanged model refresh must preserve inline typing.
 inline void syncName(juce::Label &label, const juce::String &value)
 {

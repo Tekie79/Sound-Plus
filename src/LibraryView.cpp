@@ -2,6 +2,7 @@
 #include "TaggedCopy.h"
 #include "AcousticMetadata.h"
 #include "LibraryView.h"
+#include "ChoiceBrowser.h"
 #include "ChannelDetails.h"
 #include "LibraryLayout.h"
 #include "Benchmark.h"
@@ -99,7 +100,7 @@ LibraryView::LibraryView(const juce::File &db, const juce::File &executable, boo
         e.enabled = !favoriteSelected;
         submitCollectionEdit(std::move(e));
     };
-    collectionSelector.onClick = [this] { collectionMenu(); };
+    collectionSelector.onClick = [this] { chooseScope(); };
     newCollection.onClick = [this]
     {
         nameCollection(false, collectionScope == "favorites" || collectionScope == "recent"
@@ -1281,7 +1282,7 @@ juce::String LibraryView::getCellTooltip(int row, int column)
         return a->path + "\n" + a->error +
                (a->bookmarkFirst >= 0
                     ? "\nSaved original samples [" + juce::String(a->bookmarkFirst) + ", " +
-                          juce::String(a->bookmarkLast) + ") · Reference " + a->libraryReference
+                          juce::String(a->bookmarkLast) + juce::String::fromUTF8(") · Reference ") + a->libraryReference
                     : juce::String());
     auto effective = a->layoutOverride.id.isNotEmpty() ? a->layoutOverride : a->detectedChannels;
     return "Detected: " + layoutBadge(a->detectedChannels) + " (" + a->layoutConfidence + ")\nOverride: " +
@@ -1367,7 +1368,7 @@ void LibraryView::paintCell(juce::Graphics &g, int row, int column, int w, int h
     juce::String value;
     if (column == 1)
     {
-        g.drawText(a.name + (a.bookmarkFirst >= 0 ? " · Region" : ""), 12, 3, w - (compact ? 112 : 24), 23,
+        g.drawText(a.name + (a.bookmarkFirst >= 0 ? juce::String::fromUTF8(" · Region") : ""), 12, 3, w - (compact ? 112 : 24), 23,
                    juce::Justification::centredLeft, true);
         if (compact && a.channels > 0)
         {

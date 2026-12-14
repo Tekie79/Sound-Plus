@@ -127,6 +127,13 @@ void runPluginCorrectnessTests(const juce::File &base, const juce::File &app, co
     chooser.snapshot = multi;
     chooser.populate();
     chooser.available.selectRow(0);
+    {
+        auto image = chooser.createComponentSnapshot(chooser.getLocalBounds());
+        MemoryOutputStream png;
+        require(PNGImageFormat().writeImageToStream(image, png) &&
+                    base.getChildFile("plugin-browser.png").replaceWithData(png.getData(), png.getDataSize()),
+                "Capture the production plug-in browser with two controlled fixture classes");
+    }
     var chosen;
     chooser.choose = [&](var p) { chosen = p; };
     multi = multiCatalog.scan(child, {multiBundle}, false, cancelled);
@@ -140,6 +147,22 @@ void runPluginCorrectnessTests(const juce::File &base, const juce::File &app, co
     chooser.populate();
     chooser.loadSelected();
     require(chosen["id"] == a["id"], "Search retains selected class");
+    chooser.search.setText("VST3 " + b["name"].toString(), false);
+    chooser.search.onTextChange();
+    chooser.search.onReturnKey();
+    require(chosen["id"] == b["id"] && chooser.getNameForRow(0).contains("VST3"),
+            "A deliberate format and name search selects a usable result on Return");
+    const auto normalHeight = chooser.available.getHeight();
+    chooser.diagnostics.setToggleState(true, dontSendNotification);
+    chooser.diagnostics.onClick();
+    require(chooser.details.isVisible() && chooser.details.getText().isNotEmpty() &&
+                chooser.available.getHeight() < normalHeight &&
+                !chooser.details.getBounds().intersects(chooser.available.getBounds()),
+            "Optional plug-in diagnostics leave results and actions accessible");
+    chooser.search.setText(a["name"].toString(), false);
+    chooser.search.onTextChange();
+    chooser.search.onReturnKey();
+    require(chosen["id"] == a["id"], "Second explicit search moves keyboard selection back to A");
     auto stereoInput =
         stagePluginInput(selection(wave(root.getChildFile("multi-source"), channelLayout("stereo-v1"))),
                          root.getChildFile("multi-input.wav"), cancelled);

@@ -30,6 +30,35 @@ void runIconTests(const juce::File &output)
     juce::ScopedJuceInitialiser_GUI gui;
     output.createDirectory();
     sp::icons::preload();
+    const int originalTheme = sp::ui::themeIndex, originalAccent = sp::ui::accentIndex;
+    for (int scale : {1, 2})
+    {
+        juce::Image sheet(juce::Image::ARGB, 960 * scale, 152 * scale, true);
+        for (int i = 0; i < (int)sp::ui::themes.size(); ++i)
+        {
+            sp::ui::setTheme(i);
+            sp::ui::LookAndFeel look;
+            {
+                juce::Graphics canvas(sheet);
+                canvas.addTransform(juce::AffineTransform::scale((float)scale));
+                canvas.setOrigin(i * 240, 0);
+                look.drawPopupMenuBackground(canvas, 236, 152);
+                look.drawPopupMenuSectionHeader(canvas, {5, 4, 226, 26}, "Track settings");
+                for (int row = 0; row < 4; ++row)
+                    look.drawPopupMenuItem(
+                        canvas, {5, 30 + row * 29, 226, 29}, false, row != 3, row == 0, row == 1, row == 2,
+                        juce::StringArray{"Rename track", "Solo", "Track bus", "Move up"}[row],
+                        row == 0 ? "F2" : "", nullptr, nullptr);
+            }
+            // Sample an unlabelled interior pixel after the graphics context has flushed.
+            const auto x = (i * 240 + 164) * scale;
+            check(sheet.getPixelAt(x, 14 * scale) == sp::ui::surface &&
+                      sheet.getPixelAt(x, 43 * scale) != sp::ui::surface,
+                  "Each theme paints a distinct popup highlight against its own background");
+        }
+        save(sheet, output.getChildFile("menus-" + juce::String(scale) + "x.png"));
+    }
+    sp::ui::setTheme(originalTheme, originalAccent);
     auto parsed = sp::icons::parsedAssetCount();
     std::set<juce::String> resources;
     auto transform = sp::icons::viewBoxTransform({10, 20, 18, 18});
