@@ -93,6 +93,12 @@ void runLibraryIntelligenceTests(const juce::File &base)
             until([&] { s = service.snapshot(); return s.request == id; }, "Search completes");
             return names(s);
         };
+        check(query("door stereo under 2.001s wav") == std::set<juce::String>{"door slam.wav"},
+              "Natural duration, format, channel and text in one query");
+        check(query("door under 2 seconds").empty() && query("door over 2s").empty() &&
+              query("door min:2 max:2").size() == 1, "Strict and inclusive duration boundaries");
+        check(query("door mono").empty() && query("door under:NaN").empty() &&
+              query("door under -2s").empty() && query("max:2.3.1").empty(), "Reject malformed filters");
         // Background measurement through the real worker.
         until([&]
               {

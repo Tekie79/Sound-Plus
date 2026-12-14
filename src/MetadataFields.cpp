@@ -185,6 +185,43 @@ juce::var namedFields(const juce::String &filename)
     }
     return v;
 }
+// Leave quoted filenames, field values and exclusions intact. The same canonical query
+// feeds both local SQL and the optional model's metadata mask.
+juce::String normalizeSoundSearch(const juce::String &query)
+{
+    auto words = juce::StringArray::fromTokens(query, " \t", "\"");
+    words.removeEmptyStrings();
+    juce::StringArray out;
+    for (int i = 0; i < words.size(); ++i)
+    {
+        auto token = words[i];
+        auto term = token.toLowerCase();
+        if (term == "mono" || term == "stereo")
+            token = term == "mono" ? "channels:1" : "channels:2";
+        else if (term == "wav" || term == "flac" || term == "mp3" || term == "aiff")
+            token = "type:" + term;
+        else if (term == "under" || term == "over" || term.startsWith("under:") || term.startsWith("over:"))
+        {
+            auto key = term.upToFirstOccurrenceOf(":", false, false);
+            auto number = term.fromFirstOccurrenceOf(":", false, false);
+            if (!term.containsChar(':'))
+            {
+                if (i + 1 >= words.size() || !words[i + 1].containsAnyOf("0123456789"))
+                {
+                    out.add(token);
+                    continue;
+                }
+                number = words[++i].toLowerCase();
+                if (i + 1 < words.size() && (words[i + 1].equalsIgnoreCase("seconds") ||
+                    words[i + 1].equalsIgnoreCase("second") || words[i + 1].equalsIgnoreCase("s")))
+                    ++i;
+            }
+            token = key + ":" + (number.endsWithChar('s') ? number.dropLastCharacters(1) : number);
+        }
+        out.add(token);
+    }
+    return out.joinIntoString(" ");
+}
 bool isMetadataQuery(const juce::String &q)
 {
     if (!q.containsChar(':'))
@@ -193,7 +230,7 @@ bool isMetadataQuery(const juce::String &q)
     {
         auto f = editableMetadataKeys();
         f.addArray(
-            {"meta", "channels", "min", "max", "type", "generated", "missing", "favorite", "review", "tag",
+            {"meta", "channels", "min", "max", "under", "over", "type", "generated", "missing", "favorite", "review", "tag",
              "status", "lufs", "peak", "lra", "attack", "tail", "tonal", "loop", "duplicates"});
         return f;
     }();

@@ -21,16 +21,16 @@ struct ThemeDefinition
     SemanticPalette semantic;
 };
 inline constexpr Palette darkPalette{
-    0xff0c1016, 0xff111821, 0xff161f2a, 0xff263340, 0xffe8eef4, 0xff92a0af,
-    0xff83aee0, 0xffa5b3c1, 0xfff2f7fb, 0xff637180, 0xffbed3eb};
+    0xff0a0c10, 0xff12151b, 0xff1c212a, 0xff303744, 0xfff2f5f9, 0xffa3aebb,
+    0xff58ebc3, 0xffc0cad5, 0xfff8fbfe, 0xff697482, 0xffb2f9e7};
 inline constexpr Palette lightPalette{
     0xffbccad4, 0xffcad6df, 0xffd7e1e8, 0xff8a9eb0, 0xff14243a, 0xff405366,
     0xff204a75, 0xff344b60, 0xff1c3750, 0xff607386, 0xff326798};
-// "midnight" is the original Dark appearance and the default: its values are unchanged.
+// The default stays on the Midnight preference key, with a mint instrument accent.
 inline constexpr std::array<ThemeDefinition, 4> themes{{
     {"midnight", "Midnight", false, darkPalette,
-     {0xffffc384, 0xffef7274, 0xffff8866, 0xffdfab63, 0xff29323e, 0xff1d2b39, 0xff263d54, 0xff724a35,
-      0xff8ae1ce, 0xff334c61}},
+     {0xffffc384, 0xffef7274, 0xffff8866, 0xffdfab63, 0xff272d37, 0xff142a29, 0xff1d3a37, 0xff724a35,
+      0xffa1fae0, 0xff22473f}},
     {"daylight", "Daylight", true, lightPalette,
      {0xff7a4a00, 0xffa01f2a, 0xffa8321a, 0xff7a4f00, 0xff9aabba, 0xffb3c4d2, 0xffa6bacb, 0xffd8a690,
       0xff0d6152, 0xffadc0d0}},
@@ -108,6 +108,11 @@ inline void paintBackground(juce::Graphics &g, juce::Rectangle<float> bounds, co
     auto corner = primary ? bounds.getHeight() * .5f : (float)radius;
     g.setColour(state.fill);
     g.fillRoundedRectangle(bounds, corner);
+    if (!state.fill.isTransparent() && !primary)
+    {
+        g.setColour(state.selectedMark ? state.ink.withAlpha(.38f) : text.withAlpha(.075f));
+        g.drawRoundedRectangle(bounds, corner, 1.f);
+    }
     // A shape cue survives grayscale/color-vision changes; it is not keyboard focus.
     if (state.selectedMark)
     {

@@ -63,7 +63,19 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         designTools = std::make_unique<sp::DesignToolController>(designer.session);
         juce::Desktop::getInstance().addDarkModeSettingListener(this);
         library.onShowDesigner=[this]{showDesigner(true);};library.onBeforeAudition=[this]{designer.session.stop();};
-        library.onAddToDesigner=[this](const sp::Asset &a,int64_t first,int64_t last,bool external,int pair){designer.addSource(a,first,last,external,pair);showDesigner(true);};
+        library.onOpenSound = [this] { chooseWorkspace(Workspace::edit); designer.openSound(); };
+        library.onOpenMovie = [this]
+        {
+            openPictureFile([safe = juce::Component::SafePointer<Workstation>(this)](auto message, bool)
+            {
+                if (safe) { safe->designer.session.message = message; safe->designer.repaint(); }
+            });
+        };
+        library.onAddToDesigner = [this](const sp::Asset &a, int64_t first, int64_t last, bool external, int pair)
+        {
+            chooseWorkspace(Workspace::edit);
+            designer.addSource(a, first, last, external, pair);
+        };
         designer.onLibrary=[this]{showDesigner(false);};
         designer.onToggleBrowser=[this]{browserOpen=!browserOpen;preferences.setValue("browserOpen",browserOpen);resized();};
         designer.onSearch=[this]{browserOpen=true;resized();library.focusSearch();};

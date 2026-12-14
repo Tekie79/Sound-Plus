@@ -229,7 +229,14 @@ LibraryView::LibraryView(const juce::File &db, const juce::File &executable, boo
     columnsButton.setLabelVisible(true);
     columnsButton.setTooltip("Choose recording columns");
     editTags.onClick = [this] { metadataPanel(false); };
-    filterMetadata.onClick = [this] { metadataPanel(true); };
+    filterMetadata.onClick = [this] { quickFilters(); };
+    filterMetadata.setLabelVisible(true);
+    filterMetadata.setTooltip("Filter by duration, channels, character or metadata");
+    addChildComponent(welcome);
+    welcome.folder.onClick = [this] { chooseFolder(); };
+    welcome.sound.onClick = [this] { if (onOpenSound) onOpenSound(); };
+    welcome.movie.onClick = [this] { if (onOpenMovie) onOpenMovie(); };
+    welcome.browse.onClick = [this] { explored = true; refreshStart(); search.grabKeyboardFocus(); };
     columnsButton.onClick = [this] { showMetadataColumns(); };
     sendTransfer.setIconSize(33.f);
     dragTransfer.setIcon(ActionIcon::drag);
@@ -754,6 +761,8 @@ void LibraryView::paint(juce::Graphics &g)
 }
 void LibraryView::paintOverChildren(juce::Graphics &g)
 {
+    if (welcome.isVisible())
+        return;
     if (snapshot.total == 0 || snapshot.error.isNotEmpty())
     {
         auto bounds =
@@ -810,8 +819,80 @@ void LibraryView::paintOverChildren(juce::Graphics &g)
     if (benchmark && snapshot.request == requested)
         benchmark->painted(requested, (int)snapshot.results.size(), dispatchedMs, appliedMs);
 }
+void LibraryView::refreshStart()
+{
+    const bool show = !compact && !explored && !benchmark && !similarMode && !snapshot.reference.present &&
+                      snapshot.roots.empty() && snapshot.total == 0 && snapshot.error.isEmpty() &&
+                      search.isEmpty() && rootFilter.isEmpty() && collectionScope.isEmpty();
+    welcome.setVisible(show);
+    if (show)
+        welcome.toFront(false);
+}
+void LibraryView::quickFilters()
+{
+    auto words = juce::StringArray::fromTokens(normalizeSoundSearch(search.getText()), " \t", "\"");
+    juce::PopupMenu menu;
+    juce::StringArray tokens;
+    auto item = [&](juce::String token, juce::String label)
+    {
+        tokens.add(token);
+        menu.addItem(tokens.size(), label, true, words.contains(token, true));
+    };
+    menu.addSectionHeader("Length and channels");
+    item("under:2", "Under 2 seconds");
+    item("over:10", "Over 10 seconds");
+    item("channels:1", "Mono");
+    item("channels:2", "Stereo");
+    item("type:wav", "WAV");
+    menu.addSectionHeader("Measured character");
+    item("attack:hard", "Sharp attack");
+    item("attack:soft", "Soft attack");
+    item("tail:none", "Dry");
+    item("tail:short", "Short tail");
+    item("loop:yes", "Loopable");
+    menu.addSeparator();
+    menu.addItem(90, "Advanced filters and saved searches…");
+    menu.addItem(91, "Clear filters");
+    menu.addItem(92, "Show all sounds");
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&filterMetadata),
+        [safe = juce::Component::SafePointer<LibraryView>(this), words, tokens](int n) mutable
+        {
+            if (!safe || n == 0) return;
+            if (n == 90) return safe->metadataPanel(true);
+            if (n == 92)
+            {
+                safe->rootFilter.clear();
+                safe->collectionScope.clear();
+                safe->similarMode = false;
+                safe->updateScope();
+                words.clear();
+            }
+            else if (n == 91)
+                for (int i = words.size(); --i >= 0;)
+                {
+                    if (isMetadataQuery(words[i])) words.remove(i);
+                }
+            else
+            {
+                auto token = tokens[n - 1];
+                bool active = words.contains(token, true);
+                auto key = token.upToFirstOccurrenceOf(":", true, false);
+                for (int i = words.size(); --i >= 0;)
+                    if (words[i].startsWithIgnoreCase(key) ||
+                        ((n == 1 || n == 2) && (words[i] == tokens[0] || words[i] == tokens[1])))
+                        words.remove(i);
+                if (!active) words.add(token);
+            }
+            safe->search.setText(words.joinIntoString(" "), juce::dontSendNotification);
+            safe->search.onTextChange();
+        });
+}
 void LibraryView::resized()
 {
+    welcome.setBounds(getLocalBounds());
+    refreshStart();
+    addDesigner.setLabelVisible(!compact);
+    addDesigner.setPrimary(!compact);
     if (compact)
     {
         compactVisibility();
@@ -853,8 +934,8 @@ void LibraryView::resized()
     const int attentionWidth = needsAttention.isVisible() ? 168 : 0;
     summary.setBounds(left + 112, 15, std::max(0, listing.getWidth() - 114 - attentionWidth), 24);
     needsAttention.setBounds(right - attentionWidth, 15, attentionWidth, 24);
-    search.setBounds(left, 49, std::max(88, listing.getWidth() - 206), 34);
-    filterMetadata.setBounds(right - 199, 49, 30, 34);
+    search.setBounds(left, 49, std::max(88, listing.getWidth() - 254), 34);
+    filterMetadata.setBounds(right - 247, 49, 78, 34);
     columnsButton.setBounds(right - 164, 49, 94, 34);
     refresh.setBounds(right - 67, 49, 30, 34);
     semanticCoverage.setBounds(left, 84, listing.getWidth(), 18);
@@ -940,7 +1021,7 @@ void LibraryView::resized()
     tools.removeFromTop(4);
     auto actions = tools.removeFromTop(30);
     processPlugin.setBounds(actions.removeFromLeft(34));
-    addDesigner.setBounds(actions.removeFromLeft(34));
+    addDesigner.setBounds(actions.reduced(5, 0));
     findSimilar.setBounds(tools.removeFromTop(29));
     findSimilar.setLabelVisible(true);
     findSimilar.setLabelAlignedLeft();
@@ -1028,7 +1109,8 @@ void LibraryView::setCompact(bool value)
 void LibraryView::lookAndFeelChanged()
 {
     search.setTextToShowWhenEmpty(
-        compact ? "Search sounds..." : juce::String::fromUTF8("Search filenames or describe a sound…"), muted);
+        snapshot.semantic.ready ? "Describe a sound or search by name" :
+        compact ? "Search names or tags" : "Search names, tags or filters", muted);
 }
 std::optional<BookmarkRequest> LibraryView::transferSelection() const
 {
@@ -2404,7 +2486,10 @@ void LibraryView::timerCallback()
     {
         const bool sameQuery = next.request == appliedRequest;
         auto scroll = sameQuery ? table.getViewport()->getViewPosition() : juce::Point<int>{};
+        bool readinessChanged = snapshot.semantic.ready != next.semantic.ready;
         snapshot = std::move(next);
+        if (readinessChanged) lookAndFeelChanged();
+        refreshStart();
         appliedMs = monotonicMs();
         appliedVersion = snapshot.version;
         appliedRequest = snapshot.request;
@@ -2512,7 +2597,11 @@ void LibraryView::timerCallback()
                                  : "Process with Plug-in");
     addDesigner.setTooltip(selectedAsset && !sourceAvailable(*selectedAsset)
                                ? juce::String::fromUTF8("Source unavailable — reconnect or review before adding to Designer")
-                               : "Add marked source range to Designer");
+                               : selectedAsset && selectedAsset->sampleRate > 0 ?
+                                   "Add " + selectedAsset->name + "  /  " +
+                                   juce::String((regionEnd > regionStart ? regionEnd - regionStart :
+                                                 selectedAsset->samples) / selectedAsset->sampleRate, 3) +
+                                   " s to Edit at the playhead" : "Select a sound to add to Edit");
     dragOriginal.file = selectedAsset ? juce::File(selectedAsset->path) : juce::File();
     dragOriginal.setEnabled(selectedAsset && sourceAvailable(*selectedAsset) && regionStart == 0 &&
                             regionEnd == selectedAsset->samples);
@@ -2632,12 +2721,24 @@ void LibraryView::timerCallback()
 }
 bool LibraryView::isInterestedInFileDrag(const juce::StringArray &files)
 {
-    return files.size() == 1 && supportedExtension(juce::File(files[0]));
+    return (files.size() == 1 && supportedExtension(juce::File(files[0]))) ||
+           (!files.isEmpty() && std::all_of(files.begin(), files.end(), [](const auto &path)
+           {
+               juce::File f(path);
+               return f.isDirectory() && f.getParentDirectory() != f;
+           }));
 }
 void LibraryView::filesDropped(const juce::StringArray &files, int, int)
 {
     if (isInterestedInFileDrag(files))
     {
+        if (juce::File(files[0]).isDirectory())
+        {
+            for (auto &f : files) addFolder(juce::File(f));
+            return;
+        }
+        explored = true;
+        refreshStart();
         AudioReference ref;
         ref.source.path = files[0];
         ref.external = true;

@@ -221,18 +221,23 @@ String Catalog::metadataWhere(const String &q, const String &root)
         else if (k == "type")
             sql += " AND lower(substr(a.name,-" + String(value.length() + 1) +
                    "))=" + quoted("." + value.toLowerCase());
-        else if (k == "min" || k == "max" || k == "channels")
+        else if (k == "min" || k == "max" || k == "under" || k == "over" || k == "channels")
         {
-            if (!value.containsOnly("0123456789.") || value.containsOnly("."))
+            if (value.length() > 24 || !value.containsOnly("0123456789.") || value.containsOnly(".") ||
+                value.fromFirstOccurrenceOf(".", false, false).containsChar('.') ||
+                (k == "channels" && value.containsChar('.')))
             {
                 sql += " AND 0";
                 continue;
             }
-            sql += " AND " +
-                   String(k == "channels" ? "a.channels="
-                          : k == "min"    ? "a.duration>="
-                                          : "a.duration<=") +
-                   String(value.getDoubleValue(), 6);
+            // The number is restricted to decimal digits and one dot above. Compare sample
+            // counts at source rate, without rounding short sounds to displayed milliseconds.
+            if (k == "channels")
+                sql += " AND a.channels=" + value;
+            else
+                sql += " AND a.sample_rate>0 AND a.samples>0 AND a.samples" +
+                       String(k == "min" ? ">=" : k == "max" ? "<=" : k == "under" ? "<" : ">") +
+                       "(" + value + "*a.sample_rate)";
         }
         else if (k == "generated" || k == "review")
             sql += " AND " + String(value == "0" || value.equalsIgnoreCase("false") ? "NOT " : "") +

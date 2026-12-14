@@ -33,6 +33,7 @@ class DesignerView final : public juce::Component,
     void showPerform(bool enabled) { setPerformMode(enabled); }
     void saveFromShell() { saveDesign(); }
     void monitorFromShell() { monitorPopup(); }
+    void openSound() { chooseFile(0); }
     void exportFolderFromShell() { chooseFile(4); }
     std::unique_ptr<juce::Component> exportSettings() { return makeRenderPanel(); }
     void exportStems(juce::Component &anchor) { mixer->stemMenu(anchor); }

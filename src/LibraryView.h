@@ -1,5 +1,6 @@
 #pragma once
 #include "LibraryService.h"
+#include "LibraryStart.h"
 #include "AudioIPC.h"
 #include "Waveform.h"
 #include "EventRefinement.h"
@@ -67,8 +68,11 @@ class LibraryView final : public juce::Component,
         scanSummaryUntil = juce::Time::getMillisecondCounterHiRes() + 8000;
         status.setText(note, juce::dontSendNotification);
     }
+    std::function<void()> onOpenSound, onOpenMovie;
     void focusSearch()
     {
+        if (welcome.isVisible())
+            welcome.browse.onClick();
         search.grabKeyboardFocus();
         search.selectAll();
     }
@@ -238,6 +242,10 @@ class LibraryView final : public juce::Component,
     WaveformCache referenceWaveformCache;
     WaveformView referenceWaveform;
     LibrarySnapshot snapshot;
+    LibraryStart welcome;
+    bool explored = false;
+    void refreshStart();
+    void quickFilters();
     struct NamedTable : juce::TableListBox
     {
         LibraryView &owner;
@@ -302,7 +310,7 @@ class LibraryView final : public juce::Component,
     IconButton clearReference{"Clear reference", ActionIcon::cancel},
         addReference{"Add containing folder to Library", ActionIcon::folder};
     IconButton designer{"Designer", ActionIcon::layers, true},
-        addDesigner{"Add marked region to Designer", ActionIcon::addLayer},
+        addDesigner{"Add to Edit", ActionIcon::addLayer},
         referenceDesigner{"Add reference to Designer", ActionIcon::addLayer};
     ui::FileDragButton dragOriginal{"Drag complete original file"};
     bool compact = false;
@@ -354,7 +362,7 @@ class LibraryView final : public juce::Component,
     std::set<int> metadataColumns;
     std::map<int, juce::String> embeddedColumns;
     IconButton editTags{"Edit catalog metadata", ActionIcon::rename},
-        filterMetadata{"Library filters", ActionIcon::processing};
+        filterMetadata{"Filters", ActionIcon::processing};
     uint64_t tagsVersion = 0, headerJobVersion = 0;
     IconButton columnsButton{"Columns", ActionIcon::settings};
     juce::String selectionNotice;

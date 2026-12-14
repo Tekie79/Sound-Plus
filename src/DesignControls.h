@@ -24,14 +24,13 @@ class TextActionButton final : public juce::TextButton
     void paintButton(juce::Graphics &g, bool over, bool down) override
     {
         auto bounds = getLocalBounds().toFloat().reduced(.5f);
-        if (getToggleState() || over || down)
-        {
-            g.setColour(getToggleState() ? raised : down ? raised : surface);
-            g.fillRoundedRectangle(bounds, radius);
-        }
-        g.setColour((getToggleState() ? accent : sp::ui::text).withMultipliedAlpha(isEnabled() ? 1.f : .3f));
-        g.setFont(juce::FontOptions(12.f, juce::Font::bold));
-        g.drawText(getButtonText(), getLocalBounds(), juce::Justification::centred);
+        auto state = button::style(isEnabled(), over, down, getToggleState(), false, false, true);
+        if (!getToggleState() && !over && !down)
+            state.fill = raised.withAlpha(isEnabled() ? .78f : .36f);
+        button::paintBackground(g, bounds, state);
+        g.setColour(state.ink);
+        g.setFont(juce::FontOptions(13.f, juce::Font::bold));
+        g.drawFittedText(getButtonText(), getLocalBounds().reduced(3, 0), juce::Justification::centred, 1, .83f);
         if (hasKeyboardFocus(false))
         {
             g.setColour(button::focus);

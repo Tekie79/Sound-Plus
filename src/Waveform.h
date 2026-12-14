@@ -97,6 +97,7 @@ class WaveformView final : public juce::Component, private juce::Timer
     void timerCallback() override;
     int64_t sampleAt(float x) const;
     float xAt(int64_t sample) const;
+    float displayScale = 1.f;
     std::shared_ptr<const WaveformData> waveform;
     std::optional<Asset> detailSource;
     std::unique_ptr<WaveformCache> detailWorker;

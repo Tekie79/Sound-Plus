@@ -344,6 +344,11 @@ void WaveformView::setData(std::shared_ptr<const WaveformData> value, const Asse
     bool different =
         !waveform || !value || waveform->assetId != value->assetId || waveform->revision != value->revision;
     waveform = std::move(value);
+    float peak = 0.f;
+    if (waveform)
+        for (const auto &[lo, hi] : waveform->peaks)
+            peak = std::max({peak, std::abs(lo), std::abs(hi)});
+    displayScale = peak > 0 ? std::clamp(.85f / peak, 1.f, 32.f) : 1.f;
     if (!source || !waveform || waveform->assetId != source->id || waveform->revision != source->revision)
         detailSource.reset();
     else if (!detailSource || detailSource->id != source->id || detailSource->revision != source->revision ||
@@ -507,27 +512,36 @@ void WaveformView::paint(juce::Graphics &g)
         g.fillRect(juce::Rectangle<float>(xAt(first), area.getY(), xAt(last) - xAt(first), area.getHeight())
                        .getIntersection(area));
     }
-    g.setColour(ui::accent.withAlpha(.9f));
-    if (!detailOutline.isEmpty())
-        g.fillPath(detailOutline, juce::AffineTransform::scale(area.getWidth(), area.getHeight() * .48f)
-                                      .translated(area.getX(), area.getCentreY()));
-    else
+    g.setColour(ui::line.withAlpha(.65f));
+    g.drawHorizontalLine((int)area.getCentreY(), 0.f, area.getWidth());
+    for (int i = 1; i < 12; ++i)
+        g.drawVerticalLine(getWidth() * i / 12, area.getY(), area.getBottom());
     {
-        for (int x = 0; x < getWidth(); ++x)
+        juce::Graphics::ScopedSaveState clip(g);
+        g.reduceClipRegion(area.toNearestInt());
+        g.setGradientFill(juce::ColourGradient(ui::accent, 0, area.getY(), ui::accent.interpolatedWith(ui::text, .36f),
+                                              0, area.getBottom(), false));
+        if (!detailOutline.isEmpty())
+            g.fillPath(detailOutline, juce::AffineTransform::scale(area.getWidth(), area.getHeight() * .48f * displayScale)
+                                          .translated(area.getX(), area.getCentreY()));
+        else
         {
-            auto start = sampleAt((float)x), end = std::min(waveform->samples, sampleAt((float)x + 1) + 1);
-            size_t a = (size_t)((double)start / waveform->samples * waveform->peaks.size());
-            size_t b = (size_t)std::min<int64_t>(
-                (int64_t)waveform->peaks.size(),
-                (int64_t)((double)end / waveform->samples * waveform->peaks.size()) + 1);
-            float minimum = 0, maximum = 0;
-            for (size_t n = a; n < b; ++n)
+            for (int x = 0; x < getWidth(); ++x)
             {
-                minimum = std::min(minimum, waveform->peaks[n].first);
-                maximum = std::max(maximum, waveform->peaks[n].second);
+                auto start = sampleAt((float)x), end = std::min(waveform->samples, sampleAt((float)x + 1) + 1);
+                size_t a = (size_t)((double)start / waveform->samples * waveform->peaks.size());
+                size_t b = (size_t)std::min<int64_t>(
+                    (int64_t)waveform->peaks.size(),
+                    (int64_t)((double)end / waveform->samples * waveform->peaks.size()) + 1);
+                float minimum = 0, maximum = 0;
+                for (size_t n = a; n < b; ++n)
+                {
+                    minimum = std::min(minimum, waveform->peaks[n].first);
+                    maximum = std::max(maximum, waveform->peaks[n].second);
+                }
+                float y = area.getCentreY(), scale = area.getHeight() * 0.48f * displayScale;
+                g.drawVerticalLine(x, y - std::min(1.0f, maximum) * scale, y - std::max(-1.0f, minimum) * scale + 1);
             }
-            float y = area.getCentreY(), scale = area.getHeight() * 0.48f;
-            g.drawVerticalLine(x, y - std::min(1.0f, maximum) * scale, y - std::max(-1.0f, minimum) * scale + 1);
         }
     }
     g.setColour(ui::accent);
@@ -565,7 +579,8 @@ void WaveformView::paint(juce::Graphics &g)
     g.drawText(juce::String(viewLast / waveform->rate, 2) + " s", getWidth() - 102, getHeight() - 14, 100, 14,
                juce::Justification::right);
     int readoutX = in.getParentComponent() == this ? 76 : 8;
-    g.drawText(juce::String(cursorSample() / waveform->rate, 3) + " s", readoutX, 4,
+    g.drawText(juce::String(cursorSample() / waveform->rate, 3) + " s" +
+               (displayScale > 1.05f ? "   View " + juce::String(displayScale, 1) + "x" : juce::String()), readoutX, 4,
                getWidth() - readoutX - 76, 20, juce::Justification::left);
 }
 void WaveformView::mouseDown(const juce::MouseEvent &e)

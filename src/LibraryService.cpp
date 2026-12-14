@@ -2166,7 +2166,7 @@ uint64_t LibraryService::search(const juce::String &q, const juce::String &root,
     impl->exampleMode = false;
     impl->current.exampleMode = false;
     impl->current.reference.loading = false;
-    impl->text = q;
+    impl->text = normalizeSoundSearch(q);
     impl->filter = root;
     impl->collectionScope = scope;
     impl->desiredOffset = 0;
