@@ -1,6 +1,12 @@
 # SoundPlus
 
-Choose **Generate SFX** in Library, Edit or Perform to generate and audition ElevenLabs sound effects. Save a candidate to a Library collection, insert it on an Edit track, or assign it to a Perform pad. A personal Keychain credential and confirmation are required for a paid request. [Generation guide](docs/verification/m01/REPORT.md)
+**SoundPlus 0.2.0 · Filmmaker development build for Apple Silicon**
+
+Start in **Library** with a folder, one sound or a video. Try `door mono under 4s wav`, choose **Add to Edit**, then use **Picture** to line it up with a cut. **Tools** opens clip editing, effects and MIDI scoring. **Command-K** searches commands in every workspace.
+
+[Work through a short scene](docs/FILMMAKER_GUIDE.md) · [Original findings](docs/FILMMAKER_REVIEW.md) · [Detailed requirements](docs/FILMMAKER_REQUIREMENTS.md) · [Build and test record](docs/FILMMAKER_BUILD.md)
+
+Choose **Create → Generate SFX** to generate and audition ElevenLabs sound effects. Save a candidate to a Library collection, insert it on an Edit track, or assign it to a Perform pad. A personal Keychain credential and confirmation are required for a paid request. [Generation guide](docs/verification/m01/REPORT.md)
 
 The integrated development branch also includes audio transforms, event refinement, creative effects, automation, live source triggering, portable projects and searchable catalog metadata. [Development handoff](docs/verification/integrated/REPORT.md) · [M09 acceptance program](docs/acceptance/M09_PROGRAM.md)
 
@@ -22,21 +28,29 @@ Current insert ordering, retained native editors and plugin-aware take behavior 
 
 ## Build and launch
 
-Run on an Apple Silicon Mac with Xcode Command Line Tools, Python 3.9+ and internet access for initial dependency downloads. Local AI requires macOS 13.3+. The Library/audition application retains its macOS 12.0 compilation minimum. Only macOS 26.3.2 was hardware tested. CMake, Ninja, JUCE and the native ONNX Runtime are installed inside this checkout. No Homebrew packages or administrator install are required. The [macOS release procedure](docs/MACOS_RELEASE.md) covers versioned artifacts, license and notice evidence, signing, notarization, and installation qualification.
+Run on an Apple Silicon Mac with Xcode Command Line Tools, Python 3.9+ and internet access for initial dependency downloads. Local AI requires macOS 13.3+. The Library/audition application retains its macOS 12.0 compilation minimum. This branch was checked on macOS 26.7.3. See the [build record](docs/FILMMAKER_BUILD.md) for the precise limits of testing. CMake, Ninja, JUCE and the native ONNX Runtime are installed inside this checkout. No Homebrew packages or administrator install are required. The [macOS release procedure](docs/MACOS_RELEASE.md) covers versioned artifacts, license and notice evidence, signing, notarization, and installation qualification.
 
-```sh
-cd /Users/harvest/Documents/Ysew_Project/GIT/Sound-Plus
+Run from the repository root. Save any work and quit the development app before rebuilding it. These commands keep this branch’s bundle separate from the original build.
+
+~~~sh
 ./scripts/bootstrap.sh
-.tools/cmake/data/bin/cmake -S . -B build -G Ninja \
+.tools/cmake/data/bin/cmake -S . -B build/filmmaker -G Ninja \
   -DCMAKE_MAKE_PROGRAM="$PWD/.tools/bin/ninja" \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_OSX_ARCHITECTURES=arm64 \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
-.tools/cmake/data/bin/cmake --build build --parallel 6
-open "$PWD/build/SoundPlus_artefacts/Release/SoundPlus.app"
-```
+python3 scripts/guard_bundle_closed.py build/filmmaker/SoundPlus_artefacts/Release/SoundPlus.app &&
+  .tools/cmake/data/bin/cmake --build build/filmmaker --parallel 6
+~~~
 
-The app is already built at `build/SoundPlus_artefacts/Release/SoundPlus.app`. Its audio, AI, processing and isolated GUI editor helpers and native runtime library are bundled inside the application. Python is used for build/test tooling, never app inference. This is a local development build; distribution signing and notarization are deferred.
+To try the build with a separate catalog, interface preferences and autosave directory, use the command below. Launching the app directly uses the normal SoundPlus profile. Choose a dedicated output folder in Deliver for preview renders.
+
+~~~sh
+open -n "$PWD/build/filmmaker/SoundPlus_artefacts/Release/SoundPlus.app" --args \
+  --data-dir "$HOME/Library/Application Support/SoundPlus Filmmaker Preview"
+~~~
+
+The app bundles the audio, AI, processing and isolated GUI editor helpers and native runtime library. Python runs build and test tools. Distribution signing and notarization remain open.
 
 Click **Install AI Model → Download verified CLAP model** in the app (about 163 MB). Alternatively install the identical pinned pack from the checkout:
 
@@ -56,7 +70,7 @@ The normal catalog is `~/Library/Application Support/SoundPlus/library.sqlite`. 
 
 ```sh
 soundplus_manual_catalog=$(mktemp -d "${TMPDIR%/}/soundplus-manual.XXXXXX")
-open -n "$PWD/build/SoundPlus_artefacts/Release/SoundPlus.app" --args \
+open -n "$PWD/build/filmmaker/SoundPlus_artefacts/Release/SoundPlus.app" --args \
   --data-dir "$soundplus_manual_catalog" \
   --add-folder "/absolute/path/to/sound-effects"
 ```
@@ -99,24 +113,24 @@ In Designer, click a header to select a track or a clip to highlight only that c
 
 Double-click a fade curve to add a small point, then drag it to reshape the fade. Option-click removes a point; Control-drag adjusts finely; Shift selects OUT when IN/OUT points coincide. Right-click a curve/handle, double-click its duration handle, or use its inspector curve button to choose Linear, Equal power, Slow, Fast, S curve or Custom. Switching presets retains the custom points. Both fades use the same theme accent and the same curve in playback and export. Undo/Redo and document recovery include the points. See [controls, screenshots and compatibility](docs/TRACK_CONTROLS_AND_FADES.md).
 
-Click a stopped waveform to position its playhead silently; Play or Space starts from that parked position. Clicking the waveform that is currently playing seeks while keeping playback active. Clicking an inactive waveform leaves the other audition uninterrupted. Play Whole and Play Match explicitly start their full or selected range. Icon buttons use colour feedback without focus borders. Rescan, Retry Analysis and Reconnect Audio have distinct folder-scan, waveform-retry and plug icons. The transport shows actionable playback errors instead of a duplicate Playing/Stopped filename line.
+Click a stopped waveform to position its playhead silently; Play or Space starts from that parked position. Clicking the waveform that is currently playing seeks while keeping playback active. Clicking an inactive waveform leaves the other audition uninterrupted. Play Whole and Play Match explicitly start their full or selected range. Icon buttons show keyboard focus separately from hover and selection. Rescan, Retry Analysis and Reconnect Audio have distinct folder-scan, waveform-retry and plug icons. The transport shows actionable playback errors instead of a duplicate Playing/Stopped filename line.
 
 **Rescan** reconciles all roots and retries failed headers. Output device and listening volume are in the bottom transport. There is no delete-original action.
 
 ## Repeatable tests
 
 ```sh
-.tools/cmake/data/bin/ctest --test-dir build --output-on-failure
+.tools/cmake/data/bin/ctest --test-dir build/filmmaker --output-on-failure
 ```
 
-The 74 registered CTest suites (Release configuration; host-dependent suites are listed in the latest review's exclusions) generate small audio fixtures under isolated test-output directories, including fresh per-run Designer fixtures. The Library selection regression exercises both workspaces against the native audio helper, including pending playback, stopped/EOF/Stop races and playback ownership; see [selection-audition verification](docs/verification/selection-audition.json). It checks identity, interrupted indexing, 4,096-result paging, cancellation, pause/resume, reuse, source ranges at 44.1/48/96 kHz, waveform caching, revision invalidation and embedding-space separation. The new suite checks exact cached retrieval, live deltas, source exclusion, dense-window grouping, binary/metadata checksums, cache recovery, background-index pause and multichannel transport. It launches the real audio helper, requiring an available Core Audio output and a logged-in macOS session. The take-integrity and device-lifecycle suites check immutable native PCM during metadata edits, context-matched ready-file/Print-back binding, removed-original verified relocation, atomic source-change rejection, same-rate restart/error handling and interrupted Arming/finalization. The reliability suites additionally check request-aware loaded-row pinning, stable selection/ranges across background changes, cooperative waveform cancellation and fairness beyond48 simultaneous demands, and intentional helper crash/watchdog/reconnect diagnostics with real WAV preservation. The performance suite checks 0–4 assignments over the whole blend surface, stable target ownership, effective inspector edits, gesture undo/cancel, compatibility gates, primary-layer print weighting and exact native pre-monitor/offline PCM equality. The Designer suite checks mixed-rate sample timing, reverse/linked rate, source mapping, locked variations, exact document recall, cancellation and abrupt process interruption before publication, copy checksums and native eight-layer live/offline parity before monitor gain. See [Find Similar verification](docs/FIND_SIMILAR.md) for real-model workflows, 10k/100k/500k-region benchmarks and accuracy/recovery commands.
+The 73 suites registered for this Release configuration generate small audio fixtures under isolated test-output directories, including fresh per-run Designer fixtures. The Library selection regression exercises both workspaces against the native audio helper, including pending playback, stopped/EOF/Stop races and playback ownership; see [selection-audition verification](docs/verification/selection-audition.json). It checks identity, interrupted indexing, 4,096-result paging, cancellation, pause/resume, reuse, source ranges at 44.1/48/96 kHz, waveform caching, revision invalidation and embedding-space separation. The new suite checks exact cached retrieval, live deltas, source exclusion, dense-window grouping, binary/metadata checksums, cache recovery, background-index pause and multichannel transport. It launches the real audio helper, requiring an available Core Audio output and a logged-in macOS session. The take-integrity and device-lifecycle suites check immutable native PCM during metadata edits, context-matched ready-file/Print-back binding, removed-original verified relocation, atomic source-change rejection, same-rate restart/error handling and interrupted Arming/finalization. The reliability suites additionally check request-aware loaded-row pinning, stable selection/ranges across background changes, cooperative waveform cancellation and fairness beyond 48 simultaneous demands, and intentional helper crash/watchdog/reconnect diagnostics with real WAV preservation. The performance suite checks 0–4 assignments over the whole blend surface, stable target ownership, effective inspector edits, gesture undo/cancel, compatibility gates, primary-layer print weighting and exact native pre-monitor/offline PCM equality. The Designer suite checks mixed-rate sample timing, reverse/linked rate, source mapping, locked variations, exact document recall, cancellation and abrupt process interruption before publication, copy checksums and native eight-layer live/offline parity before monitor gain. See [Find Similar verification](docs/FIND_SIMILAR.md) for real-model workflows, 10k/100k/500k-region benchmarks and accuracy/recovery commands.
 
 ## 100,000-file native benchmark
 
 ```sh
 python3 scripts/benchmark.py prepare --files 100000 --output build/benchmark
 python3 scripts/benchmark.py run \
-  --app "$PWD/build/SoundPlus_artefacts/Release/SoundPlus.app/Contents/MacOS/SoundPlus" \
+  --app "$PWD/build/filmmaker/SoundPlus_artefacts/Release/SoundPlus.app/Contents/MacOS/SoundPlus" \
   --fixture build/benchmark/fixture.json \
   --output build/benchmark/my-run --label current
 ```
@@ -135,7 +149,7 @@ The optional volume test creates and ejects only its own disposable HFS+ disk im
 
 ```sh
 python3 scripts/test_volume.py \
-  "$PWD/build/SoundPlus_artefacts/Release/SoundPlus.app/Contents/MacOS/SoundPlus" \
+  "$PWD/build/filmmaker/SoundPlus_artefacts/Release/SoundPlus.app/Contents/MacOS/SoundPlus" \
   build/volume-test
 ```
 
@@ -167,7 +181,7 @@ Double-click assignment or macro names to rename. Each macro’s mapping button 
 Generate a fresh four-source native recording fixture (impact, stepped texture, decaying tail and long ambience):
 
 ```sh
-build/SoundPlusTests_artefacts/Release/SoundPlusTests --prepare-take-ui "$PWD/build/my-take-fixture"
+build/filmmaker/SoundPlusTests_artefacts/Release/SoundPlusTests --prepare-take-ui "$PWD/build/my-take-fixture"
 ```
 
 Open its `workload.soundplus` through Designer. The generator refuses an existing destination. See [the five-minute take check and evidence](docs/PERFORMANCE_MIXER_V1_3.md).

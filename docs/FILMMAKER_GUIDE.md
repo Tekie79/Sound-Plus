@@ -1,0 +1,49 @@
+# Put a sound on a cut
+
+A short walkthrough for SoundPlus 0.2 on macOS. Use a clip of a door closing, a few recordings of doors, and optionally a note from an instrument. You can finish with a WAV without a model, account or connected video editor.
+
+## 1. Find the attack
+
+Add a folder in **Library**, or drop it onto the window. To work with just one file, choose **Open sound**. The original stays where it is. Keep the drive connected while editing.
+
+| In Library search | What you get |
+| --- | --- |
+| `door mono under 4s wav` | Mono WAV recordings matching door, shorter than four seconds |
+| `rain stereo over 10 seconds` | Longer stereo recordings matching rain |
+| `min:2 max:4` | Recordings from two through four seconds, including the boundaries |
+
+**Filters** adds or removes a constraint. **Clear filters** keeps the search words. **Show all sounds** also resets the search and source scope. Character filters such as **Sharp attack** and **Short tail** depend on measured data.
+
+Audition a recording. Mark the part you want on the waveform. The selection includes IN and ends just before OUT. Choose **Add to Edit**. For a simple audio-only export you can jump straight to step 5.
+
+## 2. Put it on the frame
+
+Use **Picture → Open video file**. Run **Detect cuts and hits**, then review the suggestions. If the reference starts a frame early, choose **Slip picture later 1 frame** before accepting. **Accept a single cue** lets you keep just the cut you want. **Accept proposals as spots** accepts the batch.
+
+Select the audio clip, set its sync point at the impact, and use **Picture → Place clip sync on cue**. Use **Tools** to nudge the clip one frame earlier or later. A sync point that would push the start of the clip before zero needs a shorter lead-in or a later cue. If the overlap count appears, right-click where the clips overlap and choose **Select overlapping clip** to pick the one you intend to change.
+
+**Command-K** searches commands. Try `open video`, `split`, `effects`, `piano roll` or `export wav`. Use the arrow keys and Return to run a command. Escape closes the search. **Command-S** saves the design.
+
+## 3. Change the perspective
+
+Open **Tools → Effects and plug-ins**. Check the heading above **Add effect**. Use the clip’s inserts for a single door sound, track inserts for every sound on that track, or master inserts for the mix.
+
+Try **Thin walls** for the door in the next room. **Radio**, **Small room** and **Canyon** give other starting points. Adjust, bypass or undo the effect while comparing the same moment. **Tools → Print effects to new clips** offers separate offline operations.
+
+## 4. Add a musical accent or a performance
+
+- Choose **Tools → New MIDI instrument and piano roll**. Choose a sound for the instrument. Draw a C4, select it and use **Notes → Build minor triad**. The new notes are E-flat (D♯) and G. Use **Notes** to change the octave, length or velocity of the selection.
+- With two free audio clips, try **Tools → Blend two free clips on empty pad**. Move on the pad to balance the sources. Pads A–D share a clock. Switching pads leaves the others playing. **Square Surround** in Edit moves a track in space.
+- Keep the Audio and MIDI Instrument tracks separate. Expand a track’s automation lane to inspect the displayed parameter. Switching curves leaves other enabled automation playing.
+
+## 5. Leave with the right file
+
+In **Deliver**, check the output path, format and total duration. Three seconds of audio plus a one-second tail yields a four-second file. Set the fixed tail to zero only if it is safe to cut off the decay. **Play design** previews the live design. Choose **Render Design** for a new file.
+
+Read the mix comparison and file check together. A valid checksum proves the file matches its saved receipt. An older version can pass that check. If the mix has changed, render again before dragging the current version.
+
+For a direct transfer, use the **route** icon beside the drag control to check scope, destination and copy settings. The initial Edit scope is **Entire track**, even when one clip is selected. Choose **Selected clip** to isolate it. Check remembered choices before sending. Verify placement, timing and media after reopening the project in the receiving editor.
+
+For a portable project, open **Edit → Project tools → Collect project**. Choose **Audio and cues only** to leave the movie out, or include the reference movie when you have rights to share it. Check each file before approving the copy. Reopen the collected folder on the intended system and check dependencies before delivery.
+
+[Requirements](FILMMAKER_REQUIREMENTS.md) · [Verification and limits](FILMMAKER_BUILD.md)

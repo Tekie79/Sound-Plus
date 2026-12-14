@@ -1,6 +1,6 @@
 # SoundPlus 0.2 · Filmmaker workstation requirements
 
-**Product specification · 13 December 2026**
+**Product specification · 13 December 2026 · UI direction updated 14 December**
 Baseline `88f6f7f` on Apple Silicon macOS. See the [native review](FILMMAKER_REVIEW.md) for observed failures and [build record](FILMMAKER_BUILD.md) for actual implementation and qualification. Requirements here describe desired behavior. An item requires evidence before it can be called verified.
 
 ## Product outcome
