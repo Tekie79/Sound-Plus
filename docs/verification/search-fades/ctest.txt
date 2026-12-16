@@ -1,0 +1,29 @@
+ 1/27 Test  #5: design_tool_safety ...............   Passed    1.51 sec
+ 2/27 Test  #6: library_intelligence .............   Passed    1.64 sec
+ 3/27 Test  #7: acoustic_features ................   Passed    2.81 sec
+ 4/27 Test  #9: post_audit_improvements ..........   Passed    0.45 sec
+ 5/27 Test #22: release_bundle_inventory .........   Passed    0.49 sec
+ 6/27 Test #23: acoustic_metadata ................   Passed    0.11 sec
+ 7/27 Test #24: catalog_metadata .................   Passed    6.40 sec
+ 8/27 Test #25: library_collections ..............   Passed    1.60 sec
+ 9/27 Test #26: midi_sequencing ..................   Passed    0.31 sec
+10/27 Test #28: multitrack_automation ............   Passed    1.01 sec
+11/27 Test #30: project_package ..................   Passed    0.06 sec
+12/27 Test #32: library_playback_search ..........   Passed    3.94 sec
+13/27 Test #38: library_stability ................   Passed    1.39 sec
+14/27 Test #44: waveform_previews ................   Passed    0.57 sec
+15/27 Test #45: performance_state ................   Passed    3.73 sec
+16/27 Test #46: designer_view_commands ...........   Passed    0.39 sec
+17/27 Test #47: icon_system ......................   Passed    0.23 sec
+18/27 Test #48: library_and_audio ................   Passed   10.31 sec
+19/27 Test #49: library_selection_audition .......   Passed    4.05 sec
+20/27 Test #50: library_performance_regression ...   Passed    8.10 sec
+21/27 Test #51: library_semantic_integrity .......   Passed    0.42 sec
+22/27 Test #52: library_similar_integrity ........   Passed    1.31 sec
+23/27 Test #53: designer_transport ...............   Passed   15.92 sec
+24/27 Test #54: designer_canvas ..................   Passed    0.25 sec
+25/27 Test #55: designer_session .................   Passed    0.68 sec
+26/27 Test #56: designer_workflow ................   Passed    9.87 sec
+27/27 Test #57: designer_fades ...................   Passed    2.45 sec
+100% tests passed, 0 tests failed out of 27
+Total Test time (real) =  80.02 sec

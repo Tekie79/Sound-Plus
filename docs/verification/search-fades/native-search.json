@@ -1,0 +1,337 @@
+{
+  "appSha256": "1dea578e34163c805dfddff47d8b40c9e0f8b577d5482e877c77d1b3572663e0",
+  "model": "clap-htsat-unfused-q8-c28f2883575e",
+  "flight": {
+    "files": 6,
+    "regions": 6,
+    "reopen": {
+      "completedEmbeddingsReused": true,
+      "completedHeadersReused": true
+    },
+    "observations": [
+      {
+        "query": "plane",
+        "results": [
+          "plane.wav",
+          "Plane landing.wav",
+          "Airplane cabin.wav"
+        ]
+      },
+      {
+        "query": "PLANE",
+        "results": [
+          "plane.wav",
+          "Plane landing.wav",
+          "Airplane cabin.wav"
+        ]
+      },
+      {
+        "query": "plane mono",
+        "results": [
+          "plane.wav",
+          "Airplane cabin.wav",
+          "Plane landing.wav"
+        ]
+      },
+      {
+        "query": "plane stereo",
+        "results": []
+      },
+      {
+        "query": "plan sfz",
+        "results": [
+          "Plan SFZ.wav"
+        ]
+      },
+      {
+        "query": "planet",
+        "results": [
+          "Planet wind.wav"
+        ]
+      },
+      {
+        "query": "rain",
+        "results": [
+          "Rain.wav"
+        ]
+      },
+      {
+        "query": "noSuchSound",
+        "results": []
+      },
+      {
+        "query": "plane related:yes",
+        "results": [
+          "plane.wav",
+          "Plane landing.wav",
+          "Airplane cabin.wav"
+        ]
+      },
+      {
+        "query": "path:plane",
+        "results": [
+          "Plan SFZ.wav",
+          "Plane landing.wav",
+          "plane.wav"
+        ]
+      },
+      {
+        "query": "plane.wav",
+        "results": [
+          "plane.wav"
+        ]
+      },
+      {
+        "query": "\"plane landing\"",
+        "results": [
+          "Plane landing.wav"
+        ]
+      }
+    ]
+  },
+  "evaluation": {
+    "files": 43,
+    "regions": 74,
+    "reopen": {
+      "completedEmbeddingsReused": true,
+      "completedHeadersReused": true
+    },
+    "observations": [
+      {
+        "query": "Rain pattering steadily outside.",
+        "results": [
+          "clip-003.wav",
+          "clip-041.wav",
+          "clip-013.wav",
+          "clip-010.wav"
+        ],
+        "outsideExpectedLabels": [
+          "clip-010.wav"
+        ]
+      },
+      {
+        "query": "Ocean waves washing onto a beach.",
+        "results": [
+          "clip-021.wav",
+          "clip-034.wav"
+        ],
+        "outsideExpectedLabels": []
+      },
+      {
+        "query": "A fire crackling and popping.",
+        "results": [
+          "clip-033.wav",
+          "clip-043.wav",
+          "clip-010.wav"
+        ],
+        "outsideExpectedLabels": []
+      },
+      {
+        "query": "Crickets chirping at night.",
+        "results": [
+          "clip-001.wav"
+        ],
+        "outsideExpectedLabels": []
+      },
+      {
+        "query": "Individual water drops dripping.",
+        "results": [
+          "clip-032.wav",
+          "clip-008.wav"
+        ],
+        "outsideExpectedLabels": []
+      },
+      {
+        "query": "Water being poured into a container.",
+        "results": [
+          "clip-027.wav",
+          "clip-012.wav",
+          "clip-008.wav",
+          "clip-032.wav"
+        ],
+        "outsideExpectedLabels": [
+          "clip-008.wav",
+          "clip-032.wav"
+        ]
+      },
+      {
+        "query": "A toilet flushing with rushing water.",
+        "results": [
+          "clip-037.wav",
+          "clip-026.wav"
+        ],
+        "outsideExpectedLabels": []
+      },
+      {
+        "query": "Someone knocking on a wooden door.",
+        "results": [
+          "clip-035.wav",
+          "clip-019.wav"
+        ],
+        "outsideExpectedLabels": []
+      },
+      {
+        "query": "A wooden door slowly creaking as it moves.",
+        "results": [
+          "clip-029.wav",
+          "clip-014.wav",
+          "clip-041.wav"
+        ],
+        "outsideExpectedLabels": [],
+        "event": {
+          "file": "clip-041.wav",
+          "rank": 3,
+          "actualSeconds": [
+            [
+              20.0,
+              30.0
+            ]
+          ],
+          "expectedSeconds": [
+            20,
+            25
+          ]
+        }
+      },
+      {
+        "query": "A metal drinks can opening with a short pop and rattle.",
+        "results": [
+          "clip-006.wav",
+          "clip-004.wav",
+          "clip-042.wav"
+        ],
+        "outsideExpectedLabels": [],
+        "event": {
+          "file": "clip-042.wav",
+          "rank": 3,
+          "actualSeconds": [
+            [
+              20.0,
+              30.0
+            ]
+          ],
+          "expectedSeconds": [
+            25,
+            30
+          ]
+        }
+      },
+      {
+        "query": "An alarm clock ringing insistently.",
+        "results": [
+          "clip-011.wav",
+          "clip-018.wav"
+        ],
+        "outsideExpectedLabels": []
+      },
+      {
+        "query": "A clock ticking regularly.",
+        "results": [
+          "clip-025.wav",
+          "clip-016.wav"
+        ],
+        "outsideExpectedLabels": []
+      },
+      {
+        "query": "Glass breaking and scattering in sharp fragments.",
+        "results": [
+          "clip-043.wav",
+          "clip-005.wav",
+          "clip-024.wav"
+        ],
+        "outsideExpectedLabels": [],
+        "event": {
+          "file": "clip-043.wav",
+          "rank": 1,
+          "actualSeconds": [
+            [
+              40.0,
+              50.0
+            ]
+          ],
+          "expectedSeconds": [
+            40,
+            45
+          ]
+        }
+      },
+      {
+        "query": "A person walking with distinct footsteps.",
+        "results": [
+          "clip-042.wav",
+          "clip-031.wav",
+          "clip-028.wav"
+        ],
+        "outsideExpectedLabels": []
+      },
+      {
+        "query": "The repeated scraping sound of brushing teeth.",
+        "results": [
+          "clip-020.wav",
+          "clip-022.wav"
+        ],
+        "outsideExpectedLabels": []
+      },
+      {
+        "query": "A motor engine running and rumbling.",
+        "results": [
+          "clip-030.wav",
+          "clip-017.wav"
+        ],
+        "outsideExpectedLabels": [
+          "clip-017.wav"
+        ]
+      },
+      {
+        "query": "A hand saw scraping back and forth through wood.",
+        "results": [
+          "clip-007.wav",
+          "clip-009.wav"
+        ],
+        "outsideExpectedLabels": []
+      },
+      {
+        "query": "A loud chainsaw buzzing as it cuts.",
+        "results": [
+          "clip-002.wav",
+          "clip-038.wav",
+          "clip-036.wav",
+          "clip-039.wav"
+        ],
+        "outsideExpectedLabels": [
+          "clip-036.wav",
+          "clip-039.wav"
+        ]
+      },
+      {
+        "query": "A washing machine spinning and rattling.",
+        "results": [
+          "clip-017.wav",
+          "clip-040.wav"
+        ],
+        "outsideExpectedLabels": []
+      },
+      {
+        "query": "A vacuum cleaner humming while cleaning.",
+        "results": [
+          "clip-036.wav",
+          "clip-039.wav",
+          "clip-040.wav"
+        ],
+        "outsideExpectedLabels": [
+          "clip-040.wav"
+        ]
+      },
+      {
+        "query": "A horse neighing beside a trumpet playing a melody.",
+        "results": [],
+        "outsideExpectedLabels": []
+      }
+    ],
+    "topMatch": 20,
+    "unmatched": 1,
+    "returned": 51,
+    "outsideExpectedLabels": 7,
+    "shortEventsLocated": 3
+  }
+}
