@@ -33,6 +33,18 @@ Apply the shared drawing system to Library, Edit, Perform, Deliver, the MIDI rol
 - Reserve the gear for global settings. Distinguish inputs, tracks, grid, pad actions, macro assignment, instruments and routing. Keep repeated instances of the same action consistent. A file, rendered output and prepared drag must be distinguishable.
 - Use the existing licensed Lucide family and SoundPlus audio symbols. Check every registered asset at 1× and 2× in all six tones. Do not parse assets during paint. Keep the circular play control distinct from labeled primary actions. Verify pointer, keyboard and accessibility names separately.
 
+### Release preparation · 15 December 2026
+
+The [release checklist](RELEASE_PREP_QA.md) distinguishes source checks from acceptance on the next build.
+
+| ID | Required behavior | Acceptance example |
+|---|---|---|
+| UI-08 | Provide native Mac menus for File, Edit, View, Track, Transport, Effects and Picture. Use the existing session and commands. | Invoke from each workspace. Check text undo while renaming, workspace checkmarks, recording restrictions and Library preview ownership. |
+| UI-09 | Draw a continuous, high-contrast playhead across waveform and automation controls. Keep pointer targets usable. | Inspect frame zero at fractional header widths and seek over a bright clip, expanded selector, curve and master. |
+| EDIT-05 | Keep inspector and Option-drag pitch-preserving duration synchronized in both directions. Retain the separate linked speed control. | Change 100% to 150%, then 125%. Save, reopen, trim and reset. Verify absolute proportions, source identity, independent rate, stale-job cancellation and unchanged source bytes. |
+| FX-03 | Show the effect and parameter first in automation search. Use concise slot and clip numbers to distinguish duplicates. | On a track with a long clip name and duplicate filters, select each cutoff, reorder and reopen. The intended curves must remain attached by ID. |
+| PLAY-02 | Fill complete output callbacks, keep the clock continuous across built-in edits and handle interrupted monitoring without changing captured PCM. | Exercise 128–4,096 samples at 44.1, 48, 96 and 192 kHz where supported. Log underruns, discontinuities and scheduling latency, then listen on the target hardware. |
+
 ## Discovery and audition
 
 | ID | Required behavior | Acceptance example |

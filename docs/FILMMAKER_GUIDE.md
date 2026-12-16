@@ -2,6 +2,8 @@
 
 A short walkthrough for SoundPlus 0.2 on macOS. Use a clip of a door closing, a few recordings of doors, and optionally a note from an instrument. You can finish with a WAV without a model, account or connected video editor.
 
+The next version adds **File**, **Edit**, **View**, **Track**, **Transport**, **Effects** and **Picture** to the Mac menu bar. Use **View** to switch workspaces. **Transport** controls the current Library preview or the shared design playback. Build 4 predates these changes.
+
 ## 1. Find the attack
 
 Add a folder in **Library**, or drop it onto the window. To work with just one file, choose **Open sound**. The original stays where it is. Keep the drive connected while editing.
@@ -31,13 +33,19 @@ Use **M** to mute a track and **S** to solo it. Drag the triangle at the top of 
 | Copy in multitrack Edit | Option-drag the clip body. |
 | Slip the source within a multitrack clip | Shift-Option-drag the clip body. In the layer canvas, use Option-drag on the body. |
 
-Stretch works on an unlocked audio clip outside a source pool. It uses up to ten minutes of selected source audio per edit, from 25% to 400% duration within the timeline limit. The track, effects and start stay in place. The fades scale to the new length. The **Design Tools** folder under the design output folder holds the new WAV and its source record. Keep them with your project. **Command-Z** restores the original clip. For a different stretch of the same sound, undo first to work from the original recording.
+Choose **Edit → Stretch Clip** to reveal **Stretch (keep pitch)** under **Controls → Mix**. Drag the slider to preview the new edge or type a percentage. The edge and slider share one duration. A two-second clip at 150% lasts three seconds. Set it to 125% and it lasts two and a half seconds. Double-click the slider to return to 100%. The adjacent **Rate / pitch linked** control changes playback speed and pitch together.
+
+Use an unlocked audio clip outside a source pool. The duration range is 25–400%, subject to the timeline limit. The selected original audio can span up to ten minutes. Release to render. The track, effects and start stay in place, and the fades scale with duration. **Command-Z** undoes the edit. **Effects → Render stretched copy** separately creates a new clip and mutes the selected one.
+
+Keep both the original recording and the **Design Tools** output folder. New edits reuse the verified original range, including later trims. When that original is unavailable, the last good render remains on the timeline. Older projects without a saved stretch origin use the current audio as 100%.
 
 Use **Space** or **Play** to pause and resume. Edit, Perform, the MIDI editor and Deliver share the design playhead. Library auditions keep their own position and range. If you import notes before choosing an instrument, the audio in the mix can still play. Load a sample or instrument to hear the notes and complete the mix. Recorded takes replay from the start for accurate effect history.
 
 **Command-K** searches commands. Try `open video`, `split`, `effects`, `piano roll` or `export wav`. Use the arrow keys and Return to run a command. Escape closes the search. **Command-S** saves the design.
 
 ## 3. Change the perspective
+
+Expand a track’s automation lane and click its parameter. Search for an effect or control, such as `Filter` or `Low-pass`. The menu lists the effect and parameter before the clip and slot number. Changing the visible curve leaves the other enabled curves playing. The playhead crosses the clip, parameter selector and curve.
 
 Open **Tools → Effects and plug-ins**. Check the heading above **Add effect**. Use the clip’s inserts for a single door sound, track inserts for every sound on that track, or master inserts for the mix.
 
