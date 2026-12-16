@@ -116,7 +116,7 @@ class CandidateTests(unittest.TestCase):
         def inspect(app, *args, **kwargs):
             return {"bundleFiles": rc.release.hashes(app, [self.exe, self.helper, resource])}
         mock = patch.object(rc.release, "inspect_bundle", side_effect=inspect)
-        mock.start()
+        self.inspect = mock.start()
         self.addCleanup(mock.stop)
         identity = rc.source_identity(self.root, self.commit)
         logs = {}
@@ -127,6 +127,19 @@ class CandidateTests(unittest.TestCase):
         rc.exclusive(self.root / rc.BUILD / "candidate.json",
                      {"version": 1, "source": identity, "binaryPath": str(rc.EXE),
                       "inventory": rc.inventory(self.root, self.commit), "logs": logs})
+
+    def test_build_number_tied_to_bundle_inspection(self):
+        manifest = self.root / rc.BUILD / "candidate.json"
+        data = json.loads(manifest.read_text())
+        data["buildNumber"] = "5"
+        manifest.write_text(json.dumps(data))
+        rc.verify(self.root, self.commit, self.exe)
+        self.assertEqual(self.inspect.call_args[0][2], "5")
+        for invalid in ("0", "01", "10000", "5.0", 5, None):
+            data["buildNumber"] = invalid
+            manifest.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, "build number"):
+                rc.verify(self.root, self.commit, self.exe)
 
     def test_checkout_and_only_supported_executable(self):
         self.assertEqual(rc.verify(self.root, self.commit, self.exe)["commit"], self.commit)

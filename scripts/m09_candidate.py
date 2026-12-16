@@ -43,10 +43,12 @@ def exclusive(path, value):
         stream.write("\n")
 
 
-def inventory(root, commit):
+def inventory(root, commit, build_number="1"):
+    require(isinstance(build_number, str) and re.fullmatch(r"[1-9][0-9]{0,3}", build_number),
+            "Expected a build number from 1 to 9999")
     app = root / APP
     require(app.resolve() == app, "Candidate path is redirected")
-    view = release.inspect_bundle(app, release.product_version(), "1", pristine=True)
+    view = release.inspect_bundle(app, release.product_version(), build_number, pristine=True)
     marker = ("SOUNDPLUS-CANDIDATE:" + commit).encode() + b"\0"
     require(marker in (root / EXE).read_bytes(), "Executable was not built from the candidate commit")
     require(view["bundleFiles"]["Contents/Resources/resolve-transfer.py"] ==
@@ -77,7 +79,7 @@ def verify(root, commit, binary):
     data = json.loads(manifest.read_text())
     require(data["version"] == 1 and data["source"] == identity and data["binaryPath"] == str(EXE),
             "Candidate manifest source or path mismatch")
-    require(data["inventory"] == inventory(root, commit), "Candidate bundle changed")
+    require(data["inventory"] == inventory(root, commit, data.get("buildNumber", "1")), "Candidate bundle changed")
     for filename in ("release.log", "build.log"):
         require(release.digest(root / BUILD / filename) == data["logs"][filename], f"{filename} changed")
     return {"commit": commit, "tree": identity["tree"], "binaryPath": str(EXE),
@@ -85,7 +87,7 @@ def verify(root, commit, binary):
             "manifestSha256": release.digest(manifest), "registrySha256": identity["registrySha256"]}
 
 
-def freeze(root, commit, toolroot, jobs):
+def freeze(root, commit, toolroot, jobs, build_number="1"):
     require(root == Path(__file__).resolve().parents[1], "Run the freeze script from the isolated checkout")
     identity = source_identity(root, commit)
     build = root / BUILD
@@ -95,17 +97,18 @@ def freeze(root, commit, toolroot, jobs):
     commands = [[cmake, "-S", root, "-B", build, "-G", "Ninja",
                  "-DCMAKE_MAKE_PROGRAM=" + str(toolroot / "bin/ninja"), "-DCMAKE_BUILD_TYPE=Release",
                  "-DBUILD_TESTING=ON", "-DSOUNDPLUS_BUILD_PLUGIN_ASAN_QA=ON", "-DCMAKE_OSX_ARCHITECTURES=arm64",
-                 "-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0", "-DSOUNDPLUS_CANDIDATE_SHA=" + commit],
+                 "-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0", "-DSOUNDPLUS_CANDIDATE_SHA=" + commit,
+                 "-DSOUNDPLUS_BUILD_NUMBER=" + build_number],
                 [cmake, "--build", build, "--parallel", str(jobs)],
                 [ctest, "--test-dir", build, "--output-on-failure"]]
     with (build / "build.log").open("xb") as output:
         for cmd in commands[:2]:
             subprocess.run(cmd, stdout=output, stderr=subprocess.STDOUT, cwd=root, check=True)
-    before = inventory(root, commit)
+    before = inventory(root, commit, build_number)
     dependency_hash = dependencies(root)
     with (build / "release.log").open("xb") as output:
         subprocess.run(commands[2], stdout=output, stderr=subprocess.STDOUT, cwd=root, check=True)
-    after = inventory(root, commit)
+    after = inventory(root, commit, build_number)
     require(after == before and dependencies(root) == dependency_hash and source_identity(root, commit) == identity,
             "Inputs or bundle changed during qualification")
     log = (build / "release.log").read_text()
@@ -117,7 +120,7 @@ def freeze(root, commit, toolroot, jobs):
         result = release.command("/usr/bin/codesign", "-dvv", root / APP / name, check=False)
         signatures[binary] = [s for s in result.stderr.splitlines()
                               if s.startswith(("Signature=", "Authority=", "TeamIdentifier=", "CodeDirectory "))]
-    data = {"version": 1, "productVersion": release.product_version(), "buildNumber": "1",
+    data = {"version": 1, "productVersion": release.product_version(), "buildNumber": build_number,
             "source": identity, "binaryPath": str(EXE), "build": release.provenance(),
             "configuredDependencyTreesSha256": dependency_hash, "inventory": before, "unchangedAfterCTest": True,
             "commands": [[str(a).replace(str(toolroot), "<tools>").replace(str(root), "<checkout>") for a in cmd]
@@ -133,5 +136,6 @@ if __name__ == "__main__":
     parser.add_argument("--commit", required=True)
     parser.add_argument("--tools", required=True, type=Path)
     parser.add_argument("--jobs", type=int, default=6)
+    parser.add_argument("--build-number", default="1", help="CFBundleVersion for both app bundles")
     args = parser.parse_args()
-    freeze(Path(__file__).resolve().parents[1], args.commit, args.tools.resolve(), args.jobs)
+    freeze(Path(__file__).resolve().parents[1], args.commit, args.tools.resolve(), args.jobs, args.build_number)

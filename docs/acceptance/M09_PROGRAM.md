@@ -22,13 +22,13 @@ Start with the unfinished P0/P1 cases and the seven `JRN` cases. Execute relevan
 1. Assign a release owner, DSP/Library QA, a provider account operator, a Resolve operator and a physical-device/listening operator. Record which person performed each actual check. Keep tokens, signing credentials, personal media and unsanitized vendor receipts outside Git.
 2. Freeze the commit, clean working tree, SDK, JUCE and dependency revisions. Record the candidate and nested-helper hashes, signing identities, entitlements and installer SHA-256. Keep both build logs and an identical post-test manifest. Close processes belonging to a bundle before rebuilding it. Use an isolated checkout and bundle.
 3. Use a new `--data-dir`, generated test media, throwaway receiving projects and fresh export destinations. Record SHA-256, channels, exact frames and extensible channel mask. Include stereo at 44.1/48/96 kHz and discrete role pulses for both 5.1 Side and Rear. For migration and recovery use consented copies. Capture the newest working revision, catalog references, autosaves, journals, source/IR hashes, take IDs/recipe hashes and finalized render hashes before/after.
-4. Create a clean detached worktree at the chosen full SHA. Bootstrap the pinned dependencies in that worktree, or clone the verified vendor directories locally. The freeze command requires a fresh build directory and includes all helpers, plugin fixtures and the ASan target. It records the Git tree, dependency contents, code signatures, resource hashes, commands and both logs. A failed build or gate produces no qualified manifest. Keep failed attempts for diagnosis. Start subsequent attempts in a fresh checkout.
+4. Set `build_number` to the next unused positive build number (1–9999). Use this same number for packaging. Create a clean detached worktree at the chosen full SHA. Bootstrap the pinned dependencies in that worktree, or clone the verified vendor directories locally. The freeze command requires a fresh build directory and includes all helpers, plugin fixtures and the ASan target. It records the Git tree, dependency contents, code signatures, resource hashes, commands and both logs. A failed build or gate produces no qualified manifest. Keep failed attempts for diagnosis. Start subsequent attempts in a fresh checkout.
 5. Use the manifest digest printed by the freeze and retain it independently with the acceptance owner. Use the same checkout, executable and digest on every check.
 
 ```sh
 cd "$candidate_checkout"
 commit="$(git rev-parse HEAD)"
-python3 scripts/m09_candidate.py --commit "$commit" --tools "$tools_directory"
+python3 scripts/m09_candidate.py --commit "$commit" --tools "$tools_directory" --build-number "$build_number"
 # Copy the printed manifestSha256 into manifest_sha.
 mkdir "$run_directory"
 python3 scripts/m09_acceptance.py --new-run "$run_directory/run.json" --commit "$commit" --manifest-sha256 "$manifest_sha"
