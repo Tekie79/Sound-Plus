@@ -12,7 +12,11 @@ class MultitrackEditor final : public juce::Component,
     using Peaks = std::function<std::shared_ptr<const WaveformData>(const Asset &)>;
     MultitrackEditor(DesignSession &, Peaks, juce::PropertiesFile &);
     ~MultitrackEditor() override;
-    StretchDrag stretch;
+    StretchDrag stretch, inspectorPreview;
+    int64_t stretchPreview(const juce::String &id) const
+    {
+        return active && clipId == id ? std::max<int64_t>(0, stretch.frames) : 0;
+    }
     TimelineViewport viewport;
     SnapSettings snapping;
     bool audibleScrub = false;
@@ -26,6 +30,7 @@ class MultitrackEditor final : public juce::Component,
     void transportTick();
     int contentHeight() const;
     void paint(juce::Graphics &) override;
+    void paintOverChildren(juce::Graphics &) override;
     void resized() override;
     void fitDesign();
     void fitSelection();

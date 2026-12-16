@@ -1,4 +1,5 @@
 #include "MultitrackEditor.h"
+#include "Theme.h"
 #include "DesignLive.h"
 #include "PerformanceState.h"
 #include <iostream>
@@ -271,6 +272,25 @@ void runMultitrackTests(const juce::File &root)
     auto duplicate = sp::makeStockEffect("filter");
     sp::findTrack(d.original, first)->inserts.stock = {filter, duplicate};
     sp::normaliseInsertChain(sp::findTrack(d.original, first)->inserts);
+    {
+        auto named = d;
+        named.original.layers.front().name = juce::String::repeatedString("Long source title", 12);
+        const auto targets = sp::automationTargets(named.original, first);
+        auto label = [&](const auto &id) -> juce::String
+        {
+            for (const auto &target : targets)
+                if (target.target == sp::AutomationTarget{id, "parameter-1"})
+                    return target.name;
+            return {};
+        };
+        const auto source = label(named.original.layers.front().inserts.stock.front().id);
+        check(source.startsWith("Filter") && source.contains("Low-pass") && source.contains("Clip 1") &&
+                  !source.contains("Long source title"),
+              "effect and parameter precede a compact clip identifier");
+        check(label(filter.id).startsWith("Filter") && label(duplicate.id).startsWith("Filter") &&
+                  label(filter.id) != label(duplicate.id),
+              "same-name track effects retain distinct slots");
+    }
     sp::AutomationTarget volume{{}, "volume"}, cutoff{filter.id, "parameter-1"};
     sp::addAutomationPoint(d.original, first, volume, 0, -18, 48000);
     sp::addAutomationPoint(d.original, first, volume, 24000, 0, 48000);
@@ -520,6 +540,29 @@ void runMultitrackTests(const juce::File &root)
     sp::MultitrackEditor view(
         session, [](const auto &) { return std::shared_ptr<const sp::WaveformData>(); }, prefs);
     view.setSize(700, 500);
+    {
+        auto &automation = *sp::automationLane(session.document.activeMix(), first);
+        const auto wasExpanded = automation.expanded;
+        const auto oldFrame = session.document.playhead;
+        automation.expanded = true;
+        session.document.playhead = 24000;
+        view.refresh();
+        const auto image = view.createComponentSnapshot(view.getLocalBounds());
+        const int x = (int)view.viewport.x(session.document.playhead, session.document.sampleRate);
+        for (int y = 30; y < view.getHeight() - 1; ++y)
+            check(image.getPixelAt(x, y) == sp::ui::playhead,
+                  "playhead remains visible through clip, automation selector, curve and master");
+        view.setSize(703, 500);
+        session.document.playhead = 0;
+        view.refresh();
+        const auto zero = view.createComponentSnapshot(view.getLocalBounds());
+        check(zero.getPixelAt((int)view.viewport.header, 70) == sp::ui::playhead,
+              "Frame zero stays visible with fractional header width");
+        view.setSize(700, 500);
+        automation.expanded = wasExpanded;
+        session.document.playhead = oldFrame;
+        view.refresh();
+    }
     {
         session.document.outputFolder = dir.getFullPathName();
         view.viewport.pixelsPerSecond = 300;

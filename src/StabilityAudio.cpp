@@ -71,8 +71,9 @@ class Stability final : public Provider
             verifyTransform(e.input);
             juce::MemoryBlock audio;
             auto in = juce::File(e.input.path).createInputStream();
-            require(in && in->getTotalLength() == e.input.bytes && e.input.bytes < 100000000 &&
-                        in->readIntoMemoryBlock(audio, (ssize_t)e.input.bytes) == e.input.bytes &&
+            require(in && e.input.bytes > 0 && e.input.bytes < 100000000 &&
+                        in->getTotalLength() == e.input.bytes &&
+                        in->readIntoMemoryBlock(audio, (ssize_t)e.input.bytes) == (size_t)e.input.bytes &&
                         juce::SHA256(audio).toHexString() == e.input.sha256 && !stop,
                     "Upload changed or cancelled");
             form.reset(curl_mime_init(c));

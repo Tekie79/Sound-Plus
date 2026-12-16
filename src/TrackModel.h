@@ -10,11 +10,11 @@ struct AutomationParameter
     juce::String group, name, units;
     double minimum = 0, maximum = 1, base = 0;
     bool logarithmic = false, discrete = false, writable = true;
-    std::optional<HostedAutomationBinding> hostedBinding;
+    std::optional<HostedAutomationBinding> hostedBinding{};
     int nativeIndex = -1;
     uint64_t hostedToken = 0;
     double normalizedStep = 0;
-    juce::String unavailable;
+    juce::String unavailable{};
 };
 DesignTrack *findTrack(DesignMix &, const juce::String &);
 const DesignTrack *findTrack(const DesignMix &, const juce::String &);

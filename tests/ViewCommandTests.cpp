@@ -1,5 +1,6 @@
 #include "ViewCommandTests.h"
 #include "DesignerView.h"
+#include "DesignerCanvas.h"
 #include "PerformanceState.h"
 #include <iostream>
 #include <set>
@@ -62,6 +63,26 @@ struct DesignerViewTestAccess
         view.session.document = d;
         view.session.selectedIds = {d.selectedLayer};
         view.refresh();
+        {
+            auto *canvas = dynamic_cast<DesignerCanvas *>(view.canvasViewport.getViewedComponent());
+            auto &stretch = view.stretchControl;
+            check(stretch.isEnabled() && stretch.getValue() == 100., "Initial pitch-preserving duration");
+            view.showStretch();
+            stretch.onDragStart();
+            stretch.setValue(150., juce::sendNotificationSync);
+            const auto frames = stretchFramesForRatio(*view.session.selectedLayer(), d.sampleRate, 1.5);
+            check(canvas && canvas->inspectorPreview.frames == frames &&
+                      view.tracks->inspectorPreview.frames == frames &&
+                      view.session.pendingStretch(d.selectedLayer) == 0 &&
+                      view.session.selectedLayer()->rate == 1.,
+                  "Inspector previews both timelines without committing or changing linked pitch");
+            stretch.setValue(100., juce::sendNotificationSync);
+            stretch.onDragEnd();
+            check(canvas && canvas->inspectorPreview.frames == 0 &&
+                      view.tracks->inspectorPreview.frames == 0 &&
+                      view.session.pendingStretch(d.selectedLayer) == 0,
+                  "Returning to the original value clears both outlines without rendering");
+        }
         check(!view.snapOptions.isToggleable() && !view.compare.isToggleable(),
               "Popup and comparison are momentary actions");
         for (auto *b : {&view.snap, &view.scrub, &view.inspect, &view.keep})

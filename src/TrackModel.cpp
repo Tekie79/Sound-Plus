@@ -680,7 +680,7 @@ AutomationCurve *automationCurve(AutomationLane &l, const AutomationTarget &t, b
             return &c;
     if (!create)
         return nullptr;
-    l.curves.push_back({t, true, {}});
+    l.curves.emplace_back().target = t;
     return &l.curves.back();
 }
 const AutomationCurve *automationCurve(const AutomationLane &l, const AutomationTarget &t)
@@ -745,6 +745,16 @@ std::vector<AutomationParameter> automationTargets(const DesignMix &m, const juc
         for (auto &ref : resolvedInsertOrder(c))
         {
             ++index;
+            auto caption = [&](juce::String effect, const juce::String &parameter)
+            {
+                if (effect.isEmpty())
+                    effect = "Plug-in";
+                if (ref.kind == InsertKind::stock)
+                    effect = effect.substring(0, 1).toUpperCase() + effect.substring(1);
+                auto slot = prefix.isEmpty() ? "Slot " : prefix + " / ";
+                return effect + juce::String::fromUTF8(" · ") + parameter + "  (" + slot +
+                       juce::String(index) + ")";
+            };
             if (ref.kind == InsertKind::stock)
                 for (auto &e : c.stock)
                     if (e.id == ref.id)
@@ -754,8 +764,7 @@ std::vector<AutomationParameter> automationTargets(const DesignMix &m, const juc
                         {
                             out.push_back({{e.id, "parameter-" + juce::String(n)},
                                            "Inserts",
-                                           prefix + juce::String(index) + juce::String::fromUTF8(" · ") +
-                                               e.type + juce::String::fromUTF8(" · ") + name,
+                                           caption(e.type, name),
                                            units,
                                            lo,
                                            hi,
@@ -770,8 +779,7 @@ std::vector<AutomationParameter> automationTargets(const DesignMix &m, const juc
                                 auto &info = def.parameters[p];
                                 out.push_back({{e.id, info.id},
                                                "Inserts",
-                                               prefix + juce::String(index) + " · " + def.name + " · " +
-                                                   info.group + " / " + info.name,
+                                               caption(def.name, info.group + " / " + info.name),
                                                info.units,
                                                info.minimum,
                                                info.maximum,
@@ -801,16 +809,17 @@ std::vector<AutomationParameter> automationTargets(const DesignMix &m, const juc
                             add(2, "Wet", "", 0, 1);
                             add(3, "Width", "", 0, 1);
                         }
-                        out.push_back({{e.id, "bypass"},
-                                       "Inserts",
-                                       prefix + juce::String(index) + juce::String::fromUTF8(" · ") + e.type +
-                                           juce::String::fromUTF8(" · Bypass"),
-                                       "",
-                                       0,
-                                       1,
-                                       (double)e.bypass,
-                                       false,
-                                       true});
+                        out.push_back(
+                            {{e.id, "bypass"},
+                             "Inserts",
+                             caption(e.nativeVersion ? juce::String(nativeDefinition(e).name) : e.type,
+                                     "Bypass"),
+                             "",
+                             0,
+                             1,
+                             (double)e.bypass,
+                             false,
+                             true});
                     }
             if (ref.kind == InsertKind::hosted)
                 for (auto &e : c.hosted.slots)
@@ -824,20 +833,19 @@ std::vector<AutomationParameter> automationTargets(const DesignMix &m, const juc
                                 auto stable = v["stableId"].toString();
                                 if (stable.isEmpty())
                                     stable = v["id"].toString();
-                                out.push_back({{e.id, stable},
-                                               "Inserts",
-                                               prefix + juce::String(index) + " · " +
-                                                   settings["plugin"]["name"].toString() +
-                                                   juce::String::fromUTF8(" · ") + v["name"].toString(),
-                                               "normalized" + (v["unit"].toString().isNotEmpty()
-                                                                   ? " / " + v["unit"].toString()
-                                                                   : juce::String()),
-                                               0,
-                                               1,
-                                               (double)v["value"],
-                                               false,
-                                               false,
-                                               false});
+                                out.push_back(
+                                    {{e.id, stable},
+                                     "Inserts",
+                                     caption(settings["plugin"]["name"].toString(), v["name"].toString()),
+                                     "normalized" + (v["unit"].toString().isNotEmpty()
+                                                         ? " / " + v["unit"].toString()
+                                                         : juce::String()),
+                                     0,
+                                     1,
+                                     (double)v["value"],
+                                     false,
+                                     false,
+                                     false});
                                 auto &parameter = out.back();
                                 parameter.hostedBinding =
                                     HostedAutomationBinding{owner,
@@ -875,9 +883,12 @@ std::vector<AutomationParameter> automationTargets(const DesignMix &m, const juc
     }
     rack(master ? m.inserts : track->inserts, {});
     if (!master)
+    {
+        int clipNumber = 0;
         for (auto &clip : m.layers)
             if (clip.trackId == owner)
-                rack(clip.inserts, "Source / " + clip.name + juce::String::fromUTF8(" · "), clip.id);
+                rack(clip.inserts, "Clip " + juce::String(++clipNumber), clip.id);
+    }
     if (auto *lane = automationLane(m, owner))
         for (auto &curve : lane->curves)
             if (curve.hostedBinding && !curve.points.empty())

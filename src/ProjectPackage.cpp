@@ -432,7 +432,7 @@ PackagePlan planPackage(const DesignDocument &document, bool outputs, const std:
                     where = content.emplace(sha, kind + "/" + sha.substring(0, 2) + "/" + sha + ext).first;
                 }
                 it = byPath.emplace(path, p.files.size()).first;
-                p.files.push_back({f, where->second, sha, stamp, kind == "Renders"});
+                p.files.push_back({f, where->second, sha, stamp, kind == "Renders", {}, {}});
             }
             auto &entry = p.files[it->second];
             require(hash.isEmpty() || hash == entry.sha256, "Source checksum changed: " + f.getFileName());

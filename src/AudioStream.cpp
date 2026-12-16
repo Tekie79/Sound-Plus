@@ -154,8 +154,9 @@ void PcmStream::fill(int budget, const std::function<bool()> &cancelled)
                 throw std::runtime_error("Preview capture write failed");
             outputFrame += n;
             count -= n;
+            // Publish complete chunks as soon as they are ready on large callbacks.
+            writeIndex.store(write, std::memory_order_release);
         }
-        writeIndex.store(write, std::memory_order_release);
         if (outputFrame >= outputLength)
         {
             eof.store(true, std::memory_order_release);
@@ -284,7 +285,10 @@ void PcmStream::discardTo(int64_t sourceFrame)
 }
 void AuditionCore::adopt(std::unique_ptr<PcmStream> prepared)
 {
-    stop();
+    // Keep the previous stream alive through the single atomic handoff. A
+    // callback must never see a temporary null between two prepared graphs.
+    if (stream)
+        retired.push_back(std::move(stream));
     stream = std::move(prepared);
     active.store(stream.get());
 }
@@ -323,9 +327,7 @@ void AuditionCore::openDesign(const DesignDocument &d, double rate, int64_t firs
     // Prepare readers/DSP and the initial FIFO while the callback can still use its old graph.
     auto next = std::make_unique<PcmStream>(d, rate, first, captureFile);
     next->fill(32768);
-    stop();
-    stream = std::move(next);
-    active.store(stream.get());
+    adopt(std::move(next));
 }
 void AuditionCore::service(int ahead)
 {
@@ -366,13 +368,14 @@ void AuditionCore::render(float *const *out, int channels, int frames, uint64_t 
     framesRendered.fetch_add(frames, std::memory_order_relaxed);
     auto *p = active.load();
     hazard.store(p);
+    int read = 0;
     if (p && active.load() == p)
     {
         if (inputClock && outputHostNs && p->isDesign())
             inputClock->publish({outputHostNs, p->transportGeneration, p->sourceSample(), p->originalRate()});
-        const int read = p->read(out, channels, frames, gain, volume.load(std::memory_order_relaxed),
-                                 p->isDesign() ? &monitorMapping : nullptr,
-                                 p->isDesign() ? monitorSolo.load(std::memory_order_relaxed) : -1);
+        read = p->read(out, channels, frames, gain, volume.load(std::memory_order_relaxed),
+                       p->isDesign() ? &monitorMapping : nullptr,
+                       p->isDesign() ? monitorSolo.load(std::memory_order_relaxed) : -1);
         if (read > 0 && p->firstCallbackMs.load(std::memory_order_relaxed) == 0)
             p->firstCallbackMs.store(monotonicMs(), std::memory_order_relaxed);
         if (read < frames && !p->ended())
@@ -384,15 +387,18 @@ void AuditionCore::render(float *const *out, int channels, int frames, uint64_t 
     }
     else
         preMonitorPeak.store(0, std::memory_order_relaxed);
-    if (p != lastRendered)
-    {
-        transitionTail = lastOut;
-        transitionFrame = 0;
-        lastRendered = p;
-    }
-    // A short monitor-only transition uses the previous sample, never obsolete queued PCM.
+    // Cross the boundary at the actual last available sample, including a
+    // partial callback. Recovery from starvation must also ramp back in.
+    // This affects monitoring only, never the recorded or pre-monitor PCM.
     for (int i = 0; i < frames; ++i)
     {
+        auto *sounding = i < read ? p : nullptr;
+        if (sounding != lastRendered)
+        {
+            transitionTail = lastOut;
+            transitionFrame = 0;
+            lastRendered = sounding;
+        }
         if (transitionFrame < 240)
             ++transitionFrame;
         float blend = (float)transitionFrame / 240;

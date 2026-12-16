@@ -52,7 +52,7 @@ class OrderedRack
   public:
     OrderedRack(const InsertChain &c, const ChannelLayout &bus, double rate, bool invariant, bool aware,
                 bool immutable, const std::function<bool()> &cancelled, MidiTiming timing = {})
-        : channels(bus.size()), processingRate(rate), fixed(immutable), initialBypass(c.bypass)
+        : processingRate(rate), channels(bus.size()), fixed(immutable), initialBypass(c.bypass)
     {
         negotiateStockBus({bus, bus, false});
         for (auto &ref : resolvedInsertOrder(c))

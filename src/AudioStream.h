@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <algorithm>
 #include <atomic>
 #include <array>
 #include <memory>
@@ -9,6 +10,14 @@
 #include "InputRecording.h"
 namespace sp
 {
+// Reserve at least two device blocks, or one block plus 16 ms at high rates.
+// At 48 kHz / 512 frames the existing 1536-frame interaction budget is unchanged.
+constexpr int playbackLookaheadFrames(double outputRate, int callbackFrames)
+{
+    const int block = std::clamp(callbackFrames, 1, 16384);
+    const int reserve = ((int)std::clamp(outputRate, 0., 384000.) * 16 + 999) / 1000;
+    return std::max({1536, block * 2, block + reserve});
+}
 // Monitoring policy only. Preparation and scheduling remain on the PCM producer.
 int midiLookaheadFrames(double outputRate, int callbackFrames, double producerMaxMs);
 // Single producer / single consumer. All decoding and resampling run in fill().

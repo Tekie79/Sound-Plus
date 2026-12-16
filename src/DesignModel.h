@@ -214,6 +214,9 @@ struct DesignLayer
     InsertChain inserts; // Source-channel chain before spatial/matrix routing.
     std::optional<SourcePool> pool;
     std::optional<SplitHistory> splitHistory;
+    // Verified, unprocessed input range for repeatable pitch-preserving edits.
+    // The rendered source remains authoritative for playback and takes.
+    std::shared_ptr<const SourcePoolEntry> stretchOrigin;
     juce::var recordingOrigin; // Immutable source-capture receipt, distinct from Perform events.
 };
 SourceTiming sourceTiming(const DesignLayer &);
@@ -608,6 +611,10 @@ ChannelLayout exportLayout(const DesignDocument &, const DesignRenderSettings &)
 PerformControls mixControls(const DesignMix &);
 void applyMixControls(DesignMix &, const PerformControls &);
 int64_t layerDuration(const DesignLayer &, double designRate);
+std::pair<int64_t, int64_t> stretchInputRange(const DesignLayer &);
+double clipStretchRatio(const DesignLayer &);
+int64_t stretchFramesForRatio(const DesignLayer &, double designRate, double ratio);
+double stretchRatioForFrames(const DesignLayer &, double designRate, int64_t frames);
 int64_t mixDuration(const DesignMix &, double designRate);
 int64_t designPreviewEnd(const DesignDocument &);
 int64_t designPlayStart(const DesignDocument &, int64_t parkedFrame);

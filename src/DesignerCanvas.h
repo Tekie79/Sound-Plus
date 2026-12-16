@@ -10,7 +10,15 @@ class DesignerCanvas : public juce::Component, private juce::Timer
     using Peaks = std::function<std::shared_ptr<const WaveformData>(const Asset &)>;
     DesignerCanvas(DesignSession &, Peaks, juce::PropertiesFile &);
     ~DesignerCanvas() override;
-    StretchDrag stretch;
+    StretchDrag stretch, inspectorPreview;
+    int64_t stretchPreview(const juce::String &id) const
+    {
+        const auto &layers = original.activeMix().layers;
+        return pointerDown && stretch.frames > 0 && juce::isPositiveAndBelow(hit.row, (int)layers.size()) &&
+                       layers[(size_t)hit.row].id == id
+                   ? stretch.frames
+                   : 0;
+    }
     TimelineViewport viewport;
     SnapSettings snapping;
     bool audibleScrub = false;
@@ -38,6 +46,7 @@ class DesignerCanvas : public juce::Component, private juce::Timer
     }
     juce::var interactionMetrics() const;
     void paint(juce::Graphics &) override;
+    void paintOverChildren(juce::Graphics &) override;
     void resized() override;
     void mouseDown(const juce::MouseEvent &) override;
     void mouseDrag(const juce::MouseEvent &) override;

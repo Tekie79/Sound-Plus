@@ -29,7 +29,7 @@ class DesignToolController
     static const std::vector<Tool> &tools()
     {
         static const std::vector<Tool> list{
-            {"time-stretch", "Time stretch (keep pitch)", {{"factor", "Length factor (0.25–4)", 2.0, 0.25, 4.0}}},
+            {"time-stretch", "Render stretched copy (keep pitch)", {{"factor", "Length factor (0.25–4)", 2.0, 0.25, 4.0}}},
             {"pitch-shift", "Pitch shift (keep length)", {{"semitones", "Semitones (−24…24)", -5, -24, 24}}},
             {"doppler", "Doppler pass-by", {{"speed", "Speed m/s", 40, 1, 150}, {"closest", "Closest distance m", 4, 0.5, 100},
                                             {"seconds", "Length s", 6, 1, 60}}},

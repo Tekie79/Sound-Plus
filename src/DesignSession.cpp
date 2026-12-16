@@ -256,7 +256,11 @@ bool DesignSession::accepts(Stamp token) const
 void DesignSession::finishOperation(Stamp token)
 {
     if (token.kind == Operation::import)
+    {
         acceptedImports.erase(token.operation);
+        if (token.operation == stretchJob)
+            stretchJob = 0;
+    }
 }
 void DesignSession::protectStartupEdits()
 {
@@ -411,7 +415,11 @@ void DesignSession::syncLive()
     document.liveInserts = true;
     liveInserts->suspendEditors(takeBusy() || document.activeTake.isNotEmpty());
     if (liveAudio)
-        liveAudio->liveInsertRoot(liveInserts->rootFor(document, lifetime));
+        // A live endpoint requests exclusive access to the hosted processors.
+        // Stock-only edits can keep sounding while the replacement is prepared.
+        liveAudio->liveInsertRoot(hasHostedInserts(document.activeMix()) && document.activeTake.isEmpty()
+                                      ? liveInserts->rootFor(document, lifetime)
+                                      : juce::File());
     liveInserts->sync(document, lifetime);
 }
 bool DesignSession::openLiveEditor(const juce::String &slot)
@@ -1105,6 +1113,7 @@ void DesignSession::transition(const juce::File &file, bool recover, std::functi
     invalidatePoolWork();
     ++lifetime;
     acceptedImports.clear();
+    stretchJob = 0;
     *lifetimeGate = lifetime;
     ++dialogSerial;
     replacing = working = true;
@@ -1572,6 +1581,7 @@ void DesignSession::stretchClip(const DesignLayer &original, int64_t timelineFra
     if (duration <= 0 || timelineFrames == duration)
         return;
     const double factor = (double)timelineFrames / duration;
+    const auto ratio = stretchRatioForFrames(original, designRate, timelineFrames);
     ToolPlacement target{
         "Time stretch", document.id, document.activeVariation, document.activeTake, original.trackId,
         original.id,    original,    original.placement};
@@ -1579,7 +1589,10 @@ void DesignSession::stretchClip(const DesignLayer &original, int64_t timelineFra
     if (problem.isEmpty() && (original.pool || original.locked || document.activeTake.isNotEmpty() ||
                               midiBusy() || takeBusy() || inputBusy()))
         problem = "Stretch requires an unlocked audio clip outside recording, takes and source pools";
-    if (factor < .25 || factor > 4 || timelineFrames > maxDesignSeconds * designRate - original.placement)
+    if (stretchJob)
+        problem = "Wait for the current stretch to finish";
+    if (timelineFrames < stretchFramesForRatio(original, designRate, .25) ||
+        timelineFrames > stretchFramesForRatio(original, designRate, 4.))
         problem = "Stretch must fit the timeline and stay between 25% and 400%";
     if (problem.isNotEmpty())
     {
@@ -1605,26 +1618,50 @@ void DesignSession::stretchClip(const DesignLayer &original, int64_t timelineFra
     working = true;
     message = "Stretching " + original.name + " to " + juce::String(timelineFrames / designRate, 3) + " s";
     juce::Component::SafePointer<DesignSession> safe(this);
+    auto token = stamp(Operation::import);
+    stretchJob = token.operation;
+    stretchFrames = timelineFrames;
+    stretchClipId = original.id;
     enqueue(
-        stamp(Operation::import),
-        [safe, target, designRate, factor, folder]
+        token,
+        [safe, target, designRate, factor, ratio, folder]
         {
             const auto &l = target.source;
-            ToolInput input{"source",           l.id,       l.trackId, l.name, l.source, l.region.startSample,
-                            l.region.endSample, l.placement};
-            const std::map<juce::String, double> params{{"factor", factor}};
-            auto estimate = estimateTool("time-stretch", params, input.last - input.first, l.source.channels,
-                                         l.source.sampleRate);
+            // A second edit refers to the clean input. Map trims and splits back to
+            // its sample coordinates instead of passing processed audio through the FFT again.
+            SourcePoolEntry origin;
+            if (l.stretchOrigin)
+            {
+                origin = *l.stretchOrigin;
+                const auto [first, last] = stretchInputRange(l);
+                origin.region.startSample = first;
+                origin.region.endSample = last;
+                verifyPoolEntry(origin);
+            }
+            else
+                origin = inspectPoolEntry(l.source, l.region.startSample, l.region.endSample, l.external);
+            ToolInput input{"source",
+                            l.id,
+                            l.trackId,
+                            l.name,
+                            origin.source,
+                            origin.region.startSample,
+                            origin.region.endSample,
+                            l.placement};
+            const std::map<juce::String, double> params{{"factor", ratio}};
+            auto estimate = estimateTool("time-stretch", params, input.last - input.first,
+                                         input.asset.channels, input.asset.sampleRate);
             ToolMemoryReservation memory(estimate.bytes);
             if (!memory.ok())
                 throw std::runtime_error(
                     "Not enough memory for this stretch. Shorten the clip or try again later.");
             double rate = 0;
             auto buffer = readToolInput(input, rate);
-            auto result = tools::timeStretch(buffer, rate, factor);
+            auto result =
+                std::abs(ratio - 1.) < 1e-10 ? std::move(buffer) : tools::timeStretch(buffer, rate, ratio);
             auto output = std::make_shared<PendingStretch>();
             auto leaf =
-                l.source.name.substring(0, 80) + "-" + juce::Uuid().toString().substring(0, 10) + ".wav";
+                input.asset.name.substring(0, 80) + "-" + juce::Uuid().toString().substring(0, 10) + ".wav";
             output->file = writeToolResult(result, rate, 1, folder, leaf, "time-stretch", params,
                                            {toolInputIdentity(input, rate)});
             FileStamp current;
@@ -1637,7 +1674,8 @@ void DesignSession::stretchClip(const DesignLayer &original, int64_t timelineFra
             asset.layoutOverride = l.source.layoutOverride;
             asset.detectedChannels = l.source.detectedChannels;
             asset.layoutConfidence = l.source.layoutConfidence;
-            return [safe, target, asset, output, designRate, factor]
+            auto clean = std::make_shared<const SourcePoolEntry>(std::move(origin));
+            return [safe, target, asset, output, designRate, factor, clean]
             {
                 safe->working = !safe->acceptedImports.empty();
                 if (auto issue = safe->toolPlacementProblem(target); issue.isNotEmpty())
@@ -1662,6 +1700,8 @@ void DesignSession::stretchClip(const DesignLayer &original, int64_t timelineFra
                                auto &clip = *findClip(d.activeMix(), target.clip);
                                const auto offset = clip.sync - clip.region.startSample;
                                auto rendered = makeDesignLayer(asset, 0, asset.samples, true);
+                               clip.stretchOrigin = clean;
+                               rendered.region.auditionPair = clip.region.auditionPair;
                                clip.source = rendered.source;
                                clip.region = rendered.region;
                                clip.external = true;
@@ -1706,6 +1746,7 @@ void DesignSession::replaceSource(const juce::String &id, const juce::File &file
                                {
                                    if (auto *layer = layerById(d, id))
                                    {
+                                       layer->stretchOrigin.reset();
                                        layer->source = source;
                                        layer->external = true;
                                        layer->region.startSample = std::clamp<int64_t>(

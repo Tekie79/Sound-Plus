@@ -393,6 +393,7 @@ void DesignSession::generatePoolVariations(uint64_t seed)
                         {
                             auto *e = findEntry(&l, l.pool->selected);
                             verifyPoolEntry(*e);
+                            l.stretchOrigin.reset();
                             l.source = e->source;
                             l.region = e->region;
                         }

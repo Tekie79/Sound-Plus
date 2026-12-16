@@ -24,6 +24,8 @@ struct TimelineViewport
     void pan(double pixels);
     void fit(int64_t first, int64_t last, double rate);
 };
+void paintTimelinePlayhead(juce::Graphics &, const TimelineViewport &, const DesignDocument &, float top,
+                           int height);
 enum class CanvasTarget
 {
     none,

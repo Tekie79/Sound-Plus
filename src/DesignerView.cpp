@@ -682,6 +682,44 @@ DesignerView::DesignerView(const juce::File &catalog, AudioClient &client, juce:
     slider(
         "Pan / balance", "Mono pan / stereo balance", -1, 1, .01, [](auto &l) { return l.pan; },
         [](auto &l, double v) { l.pan = v; }, varyPan);
+    inspector.addAndMakeVisible(stretchCaption);
+    inspector.addAndMakeVisible(stretchControl);
+    labelStyle(stretchCaption);
+    stretchCaption.setBounds(8, inspectorY, 306, 20);
+    stretchControl.setBounds(8, inspectorY + 20, 306, 28);
+    inspectorY += 54;
+    stretchControl.setTitle("Stretch duration (%)");
+    stretchControl.setTooltip("Option-drag the right clip edge or set duration here. Pitch stays fixed.");
+    stretchControl.setRange(25., 400., .1);
+    stretchControl.setSkewFactorFromMidPoint(100.);
+    stretchControl.setDoubleClickReturnValue(true, 100.);
+    stretchControl.setSliderStyle(juce::Slider::LinearHorizontal);
+    stretchControl.setTextBoxStyle(juce::Slider::TextBoxRight, false, 76, 24);
+    stretchControl.setTextValueSuffix("%");
+    stretchControl.setScrollWheelEnabled(false);
+    stretchControl.onDragStart = [this]
+    {
+        stretchingLayer = session.document.selectedLayer;
+        stretchGeneration = session.documentGeneration();
+    };
+    stretchControl.onDragEnd = [this]
+    {
+        const bool same = session.document.selectedLayer == stretchingLayer &&
+                          session.documentGeneration() == stretchGeneration;
+        stretchingLayer.clear();
+        if (same)
+            applyStretch();
+        syncStretch();
+    };
+    stretchControl.onValueChange = [this]
+    {
+        if (updating)
+            return;
+        if (stretchingLayer.isEmpty())
+            applyStretch();
+        else
+            syncStretch();
+    };
     slider(
         "Rate / pitch linked", "Linked rate (%); pitch follows rate", 25, 400, .1,
         [](auto &l) { return l.rate * 100; }, [](auto &l, double v) { l.rate = v / 100; }, varyRate);
@@ -1033,6 +1071,51 @@ void DesignerView::number(const juce::String &name, const juce::String &titleTex
     }
     inspectorY += 34;
 }
+void DesignerView::applyStretch()
+{
+    const auto *layer = session.selectedLayer();
+    if (!layer || !stretchControl.isEnabled() || session.pendingStretch(layer->id))
+        return;
+    auto frames =
+        stretchFramesForRatio(*layer, session.document.sampleRate, stretchControl.getValue() / 100.);
+    session.stretchClip(*layer, frames);
+}
+
+void DesignerView::syncStretch()
+{
+    const auto *layer = session.selectedLayer();
+    const auto rate = session.document.sampleRate;
+    auto pending = layer ? session.pendingStretch(layer->id) : 0;
+    auto preview = layer ? std::max(tracks->stretchPreview(layer->id), canvas->stretchPreview(layer->id)) : 0;
+    stretchControl.setEnabled(layer && !pending && !preview && !layer->locked && !layer->pool &&
+                              session.document.activeTake.isEmpty() && !session.takeBusy() &&
+                              !session.inputBusy() && !session.midiBusy());
+    const bool dragging =
+        layer && layer->id == stretchingLayer && stretchGeneration == session.documentGeneration();
+    const int64_t outline =
+        dragging ? stretchFramesForRatio(*layer, rate, stretchControl.getValue() / 100.) : pending;
+    if (tracks->inspectorPreview.frames != outline)
+    {
+        tracks->inspectorPreview.frames = canvas->inspectorPreview.frames = outline;
+        tracks->repaint();
+        canvas->repaint();
+    }
+    if (!layer)
+    {
+        stretchCaption.setText("Stretch (keep pitch)", juce::dontSendNotification);
+        stretchControl.setValue(100., juce::dontSendNotification);
+        return;
+    }
+    const int64_t frames = preview ? preview : outline ? outline : layerDuration(*layer, rate);
+    if (!dragging && (!stretchControl.hasKeyboardFocus(true) || preview || pending ||
+                      !dynamic_cast<juce::TextEditor *>(getCurrentlyFocusedComponent())))
+        stretchControl.setValue(100. * stretchRatioForFrames(*layer, rate, frames),
+                                juce::dontSendNotification);
+    stretchCaption.setText((pending ? "Stretching" : "Stretch (keep pitch)") +
+                               juce::String::fromUTF8("  ·  ") + timeText(frames, rate),
+                           juce::dontSendNotification);
+}
+
 void DesignerView::slider(const juce::String &name, const juce::String &titleText, double lo, double hi,
                           double step, std::function<double(const DesignLayer &)> get,
                           std::function<void(DesignLayer &, double)> set, uint32_t lockBit)
@@ -1266,6 +1349,7 @@ void DesignerView::refresh()
                                  juce::String((int)layer->routing.inputs.size()) + " of " +
                                  juce::String(layer->source.channels));
     }
+    syncStretch();
     pitchInfo.setText(
         layer && layer->rate != 1 ? juce::String(12 * std::log2(layer->rate), 2) + " semitones (linked)" : "",
         juce::dontSendNotification);
@@ -1437,6 +1521,8 @@ void DesignerView::refresh()
 }
 void DesignerView::timerCallback()
 {
+    if (stretchControl.isShowing())
+        syncStretch();
     const auto previousOutput = session.lastOutput;
     if (session.readyOutput() != previousOutput)
         refresh();
@@ -2172,6 +2258,22 @@ void DesignerView::variationPopup()
     };
     panel->setSize(376, y + 42);
     juce::CallOutBox::launchAsynchronously(std::move(panel), variationSettings.getBounds(), this);
+}
+void DesignerView::showStretch()
+{
+    if (!session.selectedLayer())
+        return;
+    inspectorOpen = true;
+    if (browse.getToggleState() && getWidth() < 940 && onToggleBrowser)
+        onToggleBrowser();
+    for (auto &group : groups)
+        if (group.name == "MIX")
+            group.open = true;
+    controlsPage.onClick();
+    resized();
+    inspectorViewport.setViewPosition(0, std::max(0, stretchCaption.getY() - 12));
+    if (stretchControl.isShowing() && stretchControl.isEnabled())
+        stretchControl.grabKeyboardFocus();
 }
 void DesignerView::showEffects()
 {

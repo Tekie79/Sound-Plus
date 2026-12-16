@@ -303,6 +303,10 @@ void DesignerCanvas::setDropGhost(std::optional<int64_t> frame)
     dropGhost = frame;
     repaint();
 }
+void DesignerCanvas::paintOverChildren(juce::Graphics &g)
+{
+    paintTimelinePlayhead(g, viewport, session.document, 23.f, getHeight());
+}
 void DesignerCanvas::paint(juce::Graphics &graphics)
 {
     auto &d = session.document;
@@ -482,12 +486,6 @@ void DesignerCanvas::paint(juce::Graphics &graphics)
             graphics.drawLine(x,31,x,37,1.f);
         }
         paintCueRuler(graphics, timeline, viewport, rate, session, getHeight());
-        float head = viewport.x(d.playhead, rate);
-        graphics.setColour(ui::playhead);
-        graphics.fillRect(head - .5f, 25.f, 1.f, getHeight() - 25.f);
-        juce::Path handle;
-        handle.addTriangle(head - 6, 23, head + 6, 23, head, 31);
-        graphics.fillPath(handle);
         if (dropGhost)
         {
             auto x = viewport.x(*dropGhost, rate);
@@ -502,6 +500,11 @@ void DesignerCanvas::paint(juce::Graphics &graphics)
         graphics.setColour(ui::accent);
         graphics.fillRect(4, (int)viewport.rowTop(insertion) - 1, getWidth() - 8, 2);
     }
+    if (inspectorPreview.frames > 0)
+        for (size_t row = 0; row < layers.size(); ++row)
+            if (layers[row].id == d.selectedLayer)
+                inspectorPreview.paint(graphics, clipGeometry(layers[row], (int)row, viewport, rate),
+                                       viewport, layers[row], rate);
     if (pointerDown && stretch.frames > 0 && hit.row >= 0)
     {
         const auto &l = original.activeMix().layers[(size_t)hit.row];

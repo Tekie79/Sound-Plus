@@ -54,7 +54,11 @@ void retainAutomationWrite(DesignMix &mix, const juce::String &owner, const Auto
         throw std::runtime_error("Incomplete automation receipt");
     juce::MemoryInputStream data(bytes.getData(), bytes.getDataSize(), false);
     const auto *prior = automationCurve(*lane, target);
-    AutomationCurve initial = prior ? *prior : AutomationCurve{target, true, {}};
+    AutomationCurve initial;
+    if (prior)
+        initial = *prior;
+    else
+        initial.target = target;
     if (def->hostedBinding && (!receipt.hasProperty("binding") ||
                                hostedBindingFromJson(receipt["binding"]) != *def->hostedBinding ||
                                (initial.hostedBinding && initial.hostedBinding != def->hostedBinding)))

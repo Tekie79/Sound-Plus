@@ -236,7 +236,7 @@ void LibraryView::metadataPanel(bool filter)
         p->setSize(386, y + 78);
         v->analyze.setBounds(9, y, 139, 28);
         v->acousticStatus.setBounds(148, y, 231, 28);
-        v->acousticStatus.setFont(Font(12.0f));
+        v->acousticStatus.setFont(Font(FontOptions(12.0f)));
         v->ranked.setBounds(10, y + 34, 206, 28);
         v->preview.setBounds(218, y + 34, 32, 28);
         v->use.setBounds(252, y + 34, 57, 28);

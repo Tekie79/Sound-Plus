@@ -49,6 +49,7 @@ class LibraryView final : public juce::Component,
     {
         return peakPool;
     }
+    void toggle();
     void setCompact(bool);
     void bindPreferences(juce::PropertiesFile &);
     void parkPlayback();
@@ -133,7 +134,6 @@ class LibraryView final : public juce::Component,
     void timerCallback() override;
     void chooseFolder();
     void compactVisibility();
-    void toggle();
     void playFromPlayhead();
     void playSelected(bool useMatch, int64_t seekSample = -1, std::optional<SampleSpan> compare = {});
     void cancelRefinement();

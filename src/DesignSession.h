@@ -196,6 +196,10 @@ class DesignSession final : public juce::Component, private juce::Timer
                          std::function<void(bool, const juce::String &)> done);
     juce::String toolPlacementProblem(const ToolPlacement &) const;
     void stretchClip(const DesignLayer &original, int64_t timelineFrames);
+    int64_t pendingStretch(const juce::String &id) const
+    {
+        return stretchJob && stretchClipId == id ? stretchFrames : 0;
+    }
     void replaceSource(const juce::String &layer, const juce::File &);
     void addPoolSource(const juce::String &layer, const Asset &, int64_t first, int64_t last,
                        bool external = false);
@@ -369,6 +373,9 @@ class DesignSession final : public juce::Component, private juce::Timer
     std::shared_ptr<std::atomic<uint64_t>> lifetimeGate = std::make_shared<std::atomic<uint64_t>>(1);
     std::array<uint64_t, (size_t)Operation::count> operations{};
     std::set<uint64_t> acceptedImports;
+    uint64_t stretchJob = 0;
+    juce::String stretchClipId;
+    int64_t stretchFrames = 0;
     uint64_t startupActivity = 0;
     void invalidatePoolWork();
     uint64_t poolHistoryEpoch = 0;

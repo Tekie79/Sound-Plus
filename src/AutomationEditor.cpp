@@ -21,22 +21,13 @@ class TargetSearch final : public juce::Component, private juce::ListBoxModel
     {
         filtered.clear();
         auto q = search.getText().trim();
-        juce::String lastGroup;
         for (auto &p : all)
             if ((p.group + " " + p.name + " " + p.units).containsIgnoreCase(q))
-            {
-                if (p.group != lastGroup)
-                {
-                    AutomationParameter header;
-                    header.target.parameter.clear();
-                    header.name = p.group;
-                    header.writable = false;
-                    filtered.push_back(header);
-                    lastGroup = p.group;
-                }
                 filtered.push_back(p);
-            }
         list.updateContent();
+        list.deselectAllRows();
+        if (!filtered.empty())
+            list.selectRow(0);
         list.repaint();
     }
     int getNumRows() override
@@ -59,11 +50,15 @@ class TargetSearch final : public juce::Component, private juce::ListBoxModel
             g.fillRect(0, 0, w, h);
         }
         g.setColour(p.writable ? ui::text : ui::muted);
-        g.setFont(juce::FontOptions(12.f));
-        g.drawText(
-            p.name + (p.units.isNotEmpty() ? juce::String::fromUTF8(" · ") + p.units : "") +
-                (p.writable ? juce::String::fromUTF8(" · ") + juce::String(p.base, 3) : juce::String::fromUTF8(" · unavailable")),
-            10, 0, w - 20, h, juce::Justification::centredLeft, true);
+        g.setFont(juce::FontOptions(13.f, juce::Font::bold));
+        g.drawText(p.name, 10, 2, w - 20, 20, juce::Justification::centredLeft, true);
+        g.setColour(ui::muted);
+        g.setFont(juce::FontOptions(11.f));
+        auto detail = p.writable                ? juce::String(p.base, 3) + " " + p.units
+                      : p.unavailable.isEmpty() ? juce::String("Read only")
+                                                : p.unavailable;
+        g.drawText(p.group + juce::String::fromUTF8(" · ") + detail, 10, 21, w - 20, h - 22,
+                   juce::Justification::centredLeft, true);
     }
     void listBoxItemClicked(int row, const juce::MouseEvent &) override
     {
@@ -94,7 +89,8 @@ class TargetSearch final : public juce::Component, private juce::ListBoxModel
                                       ui::muted);
         search.setTitle("Search automation targets");
         search.onTextChange = [this] { filter(); };
-        list.setRowHeight(30);
+        search.onReturnKey = [this] { choose(list.getSelectedRow()); };
+        list.setRowHeight(40);
         filter();
         setSize(420, 330);
     }

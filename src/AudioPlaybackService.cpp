@@ -9,9 +9,11 @@ namespace sp
 int midiLookaheadFrames(double rate, int callbackFrames, double producerMaxMs)
 {
     const auto safetyMs = std::clamp(2 * producerMaxMs + 2., 12., 100.);
-    // Do not trade the established buffer policy for more latency on large callbacks.
-    return std::min(
-        1536, std::max(256, std::clamp(callbackFrames, 1, 16384) + (int)std::ceil(rate * safetyMs / 1000.)));
+    const int block = std::clamp(callbackFrames, 1, 16384);
+    // Keep the usual low-latency target, but never cap below a whole callback
+    // plus the time needed for the producer to wake and supply the next one.
+    const int minimum = block + (int)std::ceil(rate * .005);
+    return std::max(minimum, std::clamp(block + (int)std::ceil(rate * safetyMs / 1000.), 256, 1536));
 }
 AudioPlaybackService::AudioPlaybackService(MidiInputService *input) : midiInput(input)
 {
@@ -49,6 +51,15 @@ void AudioPlaybackService::request(juce::var command, double rate)
     auto serial = ++epoch;
     if (!recording && command["liveRoot"].toString().isNotEmpty())
     {
+        // A borrowed live plug-in cannot run on two graphs. Remember the last
+        // consumed frame before the producer retires the old graph and clears its clock.
+        if (command["mode"].toString() == "update")
+        {
+            command = command.clone(); // AudioEngine also keeps the request for device recovery.
+            const auto frame = clockFrame.load();
+            if (frame > 0)
+                command.getDynamicObject()->setProperty("positionSample", (juce::int64)frame);
+        }
         stopGeneration = (uint64_t)(int64_t)command["playGeneration"];
         stopEpoch = serial; // Retire the old borrower before attaching the new graph.
     }
@@ -210,7 +221,7 @@ void AudioPlaybackService::prepare()
                 if (result.mode == "midi-monitor" || result.mode == "midi-record")
                     document.activeMix().duration = (int64_t)std::llround(document.sampleRate * 3600);
                 auto frame = (int64_t)request.command["positionSample"];
-                if (result.mode == "update")
+                if (result.mode == "update" && liveRoot.isEmpty())
                     frame = clockFrame.load() + (int64_t)std::llround(document.sampleRate * .25);
                 frame = std::clamp<int64_t>(frame, 0, designPreviewEnd(document) - 1);
                 bool grain = result.mode == "scrub";
@@ -271,7 +282,7 @@ void AudioPlaybackService::prepare()
             const int ahead = midi ? (midiAheadOverride.load()
                                           ? midiAheadOverride.load()
                                           : midiLookaheadFrames(request.rate, core.callbackFrames.load(), 0))
-                                   : 1536;
+                                   : playbackLookaheadFrames(request.rate, core.callbackFrames.load());
             result.stream->fill(ahead, cancelled);
             if (cancelled())
                 throw QueryCancelled();
@@ -314,6 +325,10 @@ void AudioPlaybackService::produce()
     double squareReceiptExpiry = 0;
     juce::var writeReceipt;
     juce::String harvestedWrite;
+    double nextMeters = 0;
+    juce::var nativeMeters, mixerMeters;
+    uint64_t meterEpoch = 0;
+    bool metersCompleted = false;
     auto harvestSquare = [&](bool finish)
     {
         if(auto *stream=core.producerStream()){
@@ -544,7 +559,7 @@ void AudioPlaybackService::produce()
                             stream->squareTouch(command);
             if (midiInput)
                 midiInput->service(core.producerStream());
-            int ahead = 1536;
+            int ahead = playbackLookaheadFrames(core.outputRate(), core.callbackFrames.load());
             if (midiInput && midiInput->monitoringActive() && core.producerStream())
                 ahead = midiAheadOverride.load()
                             ? midiAheadOverride.load()
@@ -623,8 +638,21 @@ void AudioPlaybackService::produce()
         object->setProperty("designLayers", core.designLayers());
         if (auto *stream = core.producerStream())
         {
-            object->setProperty("nativeMeters", stream->nativeMeters());
-            object->setProperty("mixerMeters", stream->mixerMeters());
+            // Large sessions do not need an entire meter snapshot every 2 ms.
+            // Keep clock and recording receipts at the producer cadence.
+            const auto now = monotonicMs();
+            const auto completed = core.completed();
+            if (meterEpoch != activeEpoch || completed != metersCompleted ||
+                (!completed && now >= nextMeters))
+            {
+                nativeMeters = stream->nativeMeters();
+                mixerMeters = stream->mixerMeters();
+                nextMeters = now + 1000. / 60.;
+                meterEpoch = activeEpoch;
+                metersCompleted = completed;
+            }
+            object->setProperty("nativeMeters", nativeMeters);
+            object->setProperty("mixerMeters", mixerMeters);
         }
         object->setProperty("producerMaxMs", core.producerMaxMs());
         object->setProperty("producerP95UpperMs", core.producerP95UpperMs());

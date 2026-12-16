@@ -201,6 +201,8 @@ juce::var mixJson(const DesignMix &mix, bool legacyInserts = false)
         put(v, "channelPair", l.region.auditionPair);
         put(v, "placement", (juce::int64)l.placement);
         put(v, "sync", (juce::int64)l.sync);
+        if (l.stretchOrigin)
+            put(v, "stretchOrigin", poolEntryToJson(*l.stretchOrigin));
         put(v, "fadeIn", (juce::int64)l.fadeIn);
         put(v, "fadeOut", (juce::int64)l.fadeOut);
         if (l.fadeInShape != FadeShape::linear)
@@ -324,6 +326,8 @@ DesignMix mixFrom(const juce::var &o)
         l.region.inode = l.source.inode;
         l.placement = integer(v, "placement");
         l.sync = integer(v, "sync");
+        if (v.hasProperty("stretchOrigin"))
+            l.stretchOrigin = std::make_shared<const SourcePoolEntry>(poolEntryFromJson(v["stretchOrigin"]));
         l.fadeIn = integer(v, "fadeIn");
         l.fadeOut = integer(v, "fadeOut");
         l.fadeInShape = fadeShapeFromId(v["fadeInShape"].toString());
@@ -598,6 +602,54 @@ int64_t layerDuration(const DesignLayer &l, double rate)
         return l.splitHistory->frames;
     return (int64_t)std::ceil((long double)(l.region.endSample - l.region.startSample) * rate /
                               (l.source.sampleRate * l.rate));
+}
+std::pair<int64_t, int64_t> stretchInputRange(const DesignLayer &l)
+{
+    if (!l.stretchOrigin)
+        return {l.region.startSample, l.region.endSample};
+    const auto &origin = l.stretchOrigin->region;
+    const auto start = origin.startSample, end = origin.endSample;
+    auto map = [&](int64_t frame)
+    {
+        return start + (int64_t)std::llround((long double)frame * (end - start) /
+                                             std::max<int64_t>(1, l.source.samples));
+    };
+    const auto first = std::clamp<int64_t>(map(l.region.startSample), start, end - 1);
+    return {first, std::clamp<int64_t>(map(l.region.endSample), first + 1, end)};
+}
+double clipStretchRatio(const DesignLayer &l)
+{
+    if (!l.stretchOrigin)
+        return 1.;
+    const auto &region = l.stretchOrigin->region;
+    return std::clamp((double)l.source.samples / std::max<int64_t>(1, region.endSample - region.startSample),
+                      .25, 4.);
+}
+static int64_t stretchedDuration(const DesignLayer &l, double rate, double ratio)
+{
+    const auto [first, last] = stretchInputRange(l);
+    const auto rendered = std::max<int64_t>(1, std::llround((last - first) * std::clamp(ratio, .25, 4.)));
+    return (int64_t)std::ceil((long double)rendered * rate / (l.source.sampleRate * l.rate));
+}
+int64_t stretchFramesForRatio(const DesignLayer &l, double rate, double ratio)
+{
+    if (ratio == clipStretchRatio(l))
+        return layerDuration(l, rate);
+    return std::clamp<int64_t>(stretchedDuration(l, rate, ratio), 1,
+                               std::max<int64_t>(1, (int64_t)(rate * 3600) - l.placement));
+}
+double stretchRatioForFrames(const DesignLayer &l, double rate, int64_t frames)
+{
+    if (frames == layerDuration(l, rate))
+        return clipStretchRatio(l);
+    // Invert source-sample rounding before project-frame rounding. Preserve
+    // exact resets and endpoints even for non-integral project/source rates.
+    for (double anchor : {1., .25, 4.})
+        if (frames == stretchedDuration(l, rate, anchor))
+            return anchor;
+    const auto [first, last] = stretchInputRange(l);
+    const auto samples = (int64_t)std::floor((long double)frames * (l.source.sampleRate * l.rate) / rate);
+    return std::clamp((double)samples / std::max<int64_t>(1, last - first), .25, 4.);
 }
 int64_t mixDuration(const DesignMix &m, double rate)
 {
@@ -1505,6 +1557,16 @@ void validateDesign(const DesignDocument &d, bool verifyTakeContent)
             bounded(l.gainDb, -90, 24, "Invalid layer gain");
             bounded(l.pan, -1, 1, "Invalid pan/balance");
             bounded(l.rate, .25, 4, "Linked rate must be 0.25–4 times");
+            if (l.stretchOrigin)
+            {
+                auto &origin = *l.stretchOrigin;
+                auto frames = origin.region.endSample - origin.region.startSample;
+                if (frames <= 0 || origin.fingerprint.length() != 64 ||
+                    origin.source.channels != l.source.channels ||
+                    origin.source.sampleRate != l.source.sampleRate || l.source.samples < frames * .25 - .5 ||
+                    l.source.samples > frames * 4. + .5)
+                    throw std::runtime_error("Invalid stretch origin or duration");
+            }
             if (l.placement < 0 || l.placement > d.sampleRate * 3600 || l.fadeIn < 0 || l.fadeOut < 0 ||
                 layerDuration(l, d.sampleRate) + l.placement > d.sampleRate * 3600 ||
                 l.fadeIn > d.sampleRate * 3600 || l.fadeOut > d.sampleRate * 3600)
@@ -1905,6 +1967,7 @@ void resolveDesignSources(DesignDocument &d, const juce::File &catalog)
                     try
                     {
                         verifyPoolEntry(*at);
+                        l.stretchOrigin.reset();
                         l.source = at->source;
                     }
                     catch (const std::exception &error)

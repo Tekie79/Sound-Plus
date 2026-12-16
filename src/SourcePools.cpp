@@ -233,6 +233,7 @@ void activatePoolEntry(DesignLayer &l, const juce::String &id, const ChannelLayo
     auto elapsed = (l.sync - l.region.startSample) / l.source.sampleRate;
     if (l.name == l.source.name)
         l.name = at->source.name;
+    l.stretchOrigin.reset();
     l.source = at->source;
     l.region = at->region;
     l.routing = at->routing;
@@ -572,6 +573,7 @@ void freezePoolOrigins(PerformTake &t, DesignMix &m)
             auto e = *std::find_if(l.pool->entries.begin(), l.pool->entries.end(),
                                    [&](auto &v) { return v.id == l.pool->selected; });
             verifyPoolEntry(e);
+            l.stretchOrigin.reset();
             l.source = e.source;
             l.region = e.region;
             auto v = obj();

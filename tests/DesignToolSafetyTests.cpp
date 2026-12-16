@@ -291,7 +291,23 @@ void runDesignToolSafetyTests(const juce::File &root)
         s.redo();
         check(findClip(s.document.activeMix(), f.clip)->source.id == placed.source.id,
               "Stretch Redo reuses the completed artifact");
+        check(std::abs(clipStretchRatio(reopened.activeMix().layers.front()) - 1.5) < 1e-9 &&
+                  stretchFramesForRatio(placed, 48000, 1.) == 24000 &&
+                  stretchRatioForFrames(placed, 48000, 27000) == 1.125,
+              "Inspector and edge share absolute time stretch across save and reopen");
+        {
+            auto trimmed = placed;
+            trimmed.region.startSample = 7;
+            trimmed.region.endSample -= 11;
+            const auto [start, end] = stretchInputRange(trimmed);
+            const auto frames = stretchFramesForRatio(trimmed, 44100, 1.);
+            check(start == 6005 && end == 41993 &&
+                      frames == (int64_t)std::ceil((end - start) * 44100. / 72000.) &&
+                      stretchRatioForFrames(trimmed, 44100, frames) == 1.,
+                  "Mixed sample rates and a later trim reset to the exact clean range");
+        }
         s.stretchClip(placed, 27000);
+        check(s.pendingStretch(placed.id) == 27000, "Inspector reflects pending edge duration");
         s.edit("Move during render", [&](auto &d) { findClip(d.activeMix(), f.clip)->placement += 1200; });
         h.drain();
         check(findClip(s.document.activeMix(), f.clip)->source.id == placed.source.id &&
@@ -302,6 +318,14 @@ void runDesignToolSafetyTests(const juce::File &root)
                           .findChildFiles(juce::File::findFiles, false, "*.json")
                           .size() == 1,
               "Stale stretch cannot overwrite a later edit or leave an orphan render");
+        check(!s.pendingStretch(placed.id), "Stale completion clears the pending duration");
+        s.stretchClip(*findClip(s.document.activeMix(), f.clip), 24000);
+        h.drain();
+        const auto &reset = *findClip(s.document.activeMix(), f.clip);
+        check(reset.stretchOrigin && reset.stretchOrigin->source.id == original.source.id &&
+                  reset.stretchOrigin->region.startSample == 6000 && reset.source.samples == 36000 &&
+                  clipStretchRatio(reset) == 1. && reset.rate == 1.5,
+              "Reset to 100 percent renders the original trimmed range and preserves linked rate");
     }
     // Accepted: one edit inserts and mutes; one undo restores; one redo reapplies.
     {

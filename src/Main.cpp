@@ -2,7 +2,7 @@
 #include "MacSources.h"
 #include "Benchmark.h"
 #include "Performance.h"
-#include "Workstation.h"
+#include "WorkstationMenu.h"
 #include <fcntl.h>
 #include <sys/file.h>
 #include <unistd.h>
@@ -86,6 +86,12 @@ class SoundPlusApplication final : public juce::JUCEApplication
         window = std::make_unique<Window>(dir.getChildFile("library.sqlite"), enableAI, modelDirectory,
                                           planAt >= 0);
         sp::activateDesktopApplication();
+        menus = std::make_unique<WorkstationMenu>(*window->workstation);
+#if JUCE_MAC
+        juce::MenuBarModel::setMacMainMenu(menus.get());
+#else
+        window->setMenuBar(menus.get());
+#endif
         window->toFront(true);
         for (int i = 0; i + 1 < args.size(); ++i)
             if (args[i] == "--add-folder")
@@ -130,6 +136,15 @@ class SoundPlusApplication final : public juce::JUCEApplication
     void shutdown() override
     {
         benchmark.reset();
+        if (menus)
+        {
+#if JUCE_MAC
+            juce::MenuBarModel::setMacMainMenu(nullptr);
+#else
+            window->setMenuBar(nullptr);
+#endif
+            menus.reset();
+        }
         window.reset();
         if (instanceLock)
             instanceLock->exit();
@@ -182,6 +197,7 @@ class SoundPlusApplication final : public juce::JUCEApplication
         }
     };
     std::unique_ptr<Window> window;
+    std::unique_ptr<WorkstationMenu> menus;
     std::unique_ptr<sp::Benchmark> benchmark;
     std::unique_ptr<juce::InterProcessLock> instanceLock;
     int catalogLockFd = -1;

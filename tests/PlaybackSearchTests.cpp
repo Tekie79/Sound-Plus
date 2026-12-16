@@ -51,6 +51,47 @@ void fixture(const juce::File &file, int samples = 5760, bool tagged = true)
 }
 void pcm(const juce::File &file)
 {
+    static_assert(sp::playbackLookaheadFrames(48000, 512) == 1536);
+    static_assert(sp::playbackLookaheadFrames(96000, 2048) >= 4096);
+    static_assert(sp::playbackLookaheadFrames(192000, 4096) >= 8192);
+    // Exercise a producer turn delayed by a full hardware period.
+    for (double rate : {44100., 48000., 96000., 192000.})
+        for (int block : {128, 512, 1024, 2048, 4096})
+        {
+            const auto ahead = sp::playbackLookaheadFrames(rate, block);
+            check(ahead >= 2 * block && sp::midiLookaheadFrames(rate, block, 0.) > block,
+                  "Producer targets always cover a full callback");
+            sp::AuditionCore playback;
+            auto source = std::make_unique<sp::PcmStream>(file, rate, 0, 4198, 0, sp::ChannelLayout{}, true);
+            source->fill(ahead);
+            playback.adopt(std::move(source));
+            juce::AudioBuffer<float> blockOut(2, block);
+            for (int pair = 0; pair < 4; ++pair)
+            {
+                playback.render(blockOut.getArrayOfWritePointers(), 2, block);
+                playback.render(blockOut.getArrayOfWritePointers(), 2, block);
+                check(playback.underruns.load() == 0 && blockOut.getMagnitude(0, 0, block) > .001f,
+                      "Large and high-rate callbacks consume consecutive blocks without gaps");
+                playback.service(ahead);
+            }
+        }
+    {
+        sp::AuditionCore playback;
+        auto source = std::make_unique<sp::PcmStream>(file, 48000, 0, 4198);
+        source->fill(350);
+        playback.adopt(std::move(source));
+        juce::AudioBuffer<float> block(2, 768);
+        playback.render(block.getArrayOfWritePointers(), 2, 768);
+        check(playback.underruns.load() == 1 && playback.sourceSample() == 350 &&
+                  std::abs(block.getSample(0, 349) - block.getSample(0, 350)) < .001f &&
+                  block.getSample(0, 767) == 0.f,
+              "Partial callback ramps into silence without advancing the transport through padding");
+        playback.service(1536);
+        playback.render(block.getArrayOfWritePointers(), 2, 768);
+        check(playback.underruns.load() == 1 && playback.sourceSample() == 1118 &&
+                  std::abs(block.getSample(0, 0)) < .001f && block.getMagnitude(0, 240, 528) > .01f,
+              "Refill resumes on the next source frame with a monitor-only transition");
+    }
     // Compare every consumed frame, including non-integral resampling, wraps
     // and a seek into a marked range. Producer read-ahead must not move telemetry.
     for (double rate : {48000., 44100.})

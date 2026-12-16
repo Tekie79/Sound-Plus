@@ -48,7 +48,7 @@ HostedRack hostedRackFromJson(const juce::var &v)
         throw std::runtime_error("Unsupported hosted rack purpose");
     for (auto &s : *v["slots"].getArray())
         rack.slots.push_back(
-            {s["id"].toString(), juce::JSON::toString(s["settings"], true), (bool)s["bypass"]});
+            {s["id"].toString(), juce::JSON::toString(s["settings"], true), (bool)s["bypass"], {}});
     validateHostedRack(rack);
     return rack;
 }

@@ -5,11 +5,28 @@
 #include <limits>
 namespace sp
 {
+void paintTimelinePlayhead(juce::Graphics &g, const TimelineViewport &viewport,
+                           const DesignDocument &document, float top, int height)
+{
+    const float position = viewport.x(document.playhead, document.sampleRate);
+    if (position < viewport.header || position >= viewport.width)
+        return;
+    // Check visibility before pixel alignment. At frame zero a fractional
+    // header width can otherwise hide the entire cursor, including its handle.
+    const float x = std::floor(position) + .5f;
+    juce::Path handle;
+    handle.addTriangle(x - 5, top, x + 5, top, x, top + 6);
+    g.setColour(juce::Colours::black.withAlpha(.68f));
+    g.drawLine(x, top + 5, x, (float)height, 3.5f);
+    g.strokePath(handle, juce::PathStrokeType(2.f));
+    g.setColour(ui::playhead);
+    g.drawLine(x, top + 5, x, (float)height, 1.5f);
+    g.fillPath(handle);
+}
 void StretchDrag::update(const DesignLayer &clip, double rate, int64_t delta)
 {
-    auto original = layerDuration(clip, rate);
-    auto limit = std::min<int64_t>(original * 4, (int64_t)(rate * 3600) - clip.placement);
-    frames = std::clamp<int64_t>(original + delta, (original + 3) / 4, limit);
+    const auto desired = layerDuration(clip, rate) + delta;
+    frames = stretchFramesForRatio(clip, rate, stretchRatioForFrames(clip, rate, desired));
 }
 
 void StretchDrag::paint(juce::Graphics &g, const CanvasClipGeometry &c, const TimelineViewport &v,
@@ -36,7 +53,7 @@ void StretchDrag::paint(juce::Graphics &g, const CanvasClipGeometry &c, const Ti
     g.setColour(ui::text);
     g.setFont(juce::FontOptions(12.f, juce::Font::bold));
     g.drawText("Stretch   " + juce::String(frames / rate, 3) + " s    " +
-                   juce::String(100. * frames / layerDuration(clip, rate), 1) + "%",
+                   juce::String(100. * stretchRatioForFrames(clip, rate, frames), 1) + "%",
                bubble, juce::Justification::centred);
 }
 

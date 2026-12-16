@@ -35,11 +35,16 @@ class DesignerView final : public juce::Component,
     void monitorFromShell() { monitorPopup(); }
     void scoringClip(bool create);
     void importMidiFile();
+    void showStretch();
     void showEffects();
     void newAudioTrack() { tracks->createTrack(TrackKind::audio); }
     void splitAtPlayhead() { tracks->splitSelected(); }
     void duplicateSelection() { if (duplicate.isEnabled()) duplicate.onClick(); }
     void quickBlend() { perform->quickBlend(); }
+    void openDesign()
+    {
+        chooseFile(1);
+    }
     void openSound() { chooseFile(0); }
     void exportFolderFromShell() { chooseFile(4); }
     std::unique_ptr<juce::Component> exportSettings() { return makeRenderPanel(); }
@@ -245,7 +250,12 @@ class DesignerView final : public juce::Component,
     void channelPopup();
     void monitorPopup();
     std::unique_ptr<StockRackView> trackRack, masterRack, sourceRack;
-    juce::Slider monitor;
+    juce::Slider monitor, stretchControl;
+    juce::Label stretchCaption;
+    juce::String stretchingLayer;
+    uint64_t stretchGeneration = 0;
+    void syncStretch();
+    void applyStretch();
     juce::Label sourceInfo, layerName, pitchInfo;
     juce::String candidateSignature, lastComparison, comparisonDocument;
     bool clipHeld = false;

@@ -38,6 +38,7 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float *const *, int, fl
 void AudioEngine::audioDeviceAboutToStart(juce::AudioIODevice *device)
 {
     const auto rate = device->getCurrentSampleRate();
+    playback.core.callbackFrames.store(std::max(1, device->getCurrentBufferSizeSamples()));
     const auto previous = deviceRate.exchange(rate);
     if (previous > 0 && previous != rate)
         playback.deviceFault(CaptureDeviceLifecycle::rateChanged);

@@ -161,6 +161,7 @@ class Workstation final : public juce::Component,public juce::DragAndDropContain
         try{auto d=sp::designFromJson(juce::JSON::parse(details.description.toString()));if(d.original.layers.size()!=1)return false;auto &l=d.original.layers.front();if(l.region.startSample!=0 || l.region.endSample!=l.source.samples || l.source.error.isNotEmpty() || !juce::File(l.source.path).existsAsFile())return false;files.add(l.source.path);canMove=false;return true;}catch(...){return false;}
     }
   private:
+    friend class WorkstationMenu;
     struct ProcessWindow final : juce::DocumentWindow
     {
         std::function<void()> onClose;

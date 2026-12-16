@@ -645,18 +645,17 @@ void MultitrackEditor::paint(juce::Graphics &g)
         g.addTransform(juce::AffineTransform::translation(0.f, -11.f));
         paintCueRuler(g, bounds, viewport, rate, session, getHeight() + 11);
     }
+    if (inspectorPreview.frames > 0)
+        if (auto *l = session.selectedLayer();
+            l && std::find(rows.begin(), rows.end(), l->trackId) != rows.end())
+            inspectorPreview.paint(g, geometry(*l, l->trackId), viewport, *l, rate);
     if (active && stretch.frames > 0)
         if (auto *l = findClip(original.activeMix(), clipId))
             stretch.paint(g, geometry(*l, l->trackId), viewport, *l, original.sampleRate);
-    float px = viewport.x(d.playhead, rate);
-    if (px >= left)
-    {
-        g.setColour(ui::playhead);
-        g.drawVerticalLine((int)px, 25, (float)getHeight());
-        juce::Path p;
-        p.addTriangle(px - 5, 20, px + 5, 20, px, 26);
-        g.fillPath(p);
-    }
+}
+void MultitrackEditor::paintOverChildren(juce::Graphics &g)
+{
+    paintTimelinePlayhead(g, viewport, session.document, 20.f, getHeight());
 }
 void MultitrackEditor::fitDesign()
 {
