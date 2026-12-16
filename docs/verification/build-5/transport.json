@@ -1,0 +1,29 @@
+{
+  "checks": 4828,
+  "searchRequests": 263,
+  "heardSamplesWithIndexing": 186,
+  "timecodedCaptureMaxError": 0.0,
+  "lateSeekMs": 45.291250109672546,
+  "stopDuringPrepareMs": 23.393458366394043,
+  "offlineRangeCancelMs": 26.352791666984558,
+  "initialAudio": {
+    "device": "MacBook Pro Speakers",
+    "outputRate": 48000.0,
+    "bufferFrames": 512,
+    "underruns": 0,
+    "deviceFaultEpoch": 0
+  },
+  "finalAudio": {
+    "device": "MacBook Pro Speakers",
+    "outputRate": 48000.0,
+    "bufferFrames": 512,
+    "underruns": 0,
+    "deviceFaultEpoch": 0
+  },
+  "editCallbackMs": {
+    "median": 46.14,
+    "p95": 54.45,
+    "max": 59.04,
+    "n": 228
+  }
+}

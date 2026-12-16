@@ -1,0 +1,50 @@
+PASS 1 isolated design and clip restored
+PASS 2 automation search by clip returns the original filter instance
+PASS 3 menu reveals the pitch-preserving slider
+PASS 4 JUCE slider has an accessibility handler
+PASS 5 control exposes 100 percent
+PASS 6 stretch job settled
+state Stretched Train approaching from the north platform in the rain - long production filename - stereo take 03.wav to 15.000 s slider=150
+PASS 7 absolute panel, PCM and linked rate agree at 150%
+PASS 8 stretch job settled
+state Stretched Train approaching from the north platform in the rain - long production filename - stereo take 03.wav to 12.500 s slider=125
+PASS 9 absolute panel, PCM and linked rate agree at 125%
+PASS 10 stretch job settled
+state Stretched Train approaching from the north platform in the rain - long production filename - stereo take 03.wav to 10.000 s slider=100
+PASS 11 absolute panel, PCM and linked rate agree at 100%
+PASS 12 undo restores 125 percent
+PASS 13 redo restores 100 percent
+PASS 14 isolated helper reports active output
+PASS 15 resume advances in Edit
+parked=94000 started=94000 cursor=103216
+PASS 16 starts from the parked sample
+PASS 17 pause parks the design
+PASS 18 paused head is stable
+PASS 19 resume advances in Perform
+parked=103216 started=103216 cursor=112432
+PASS 20 starts from the parked sample
+PASS 21 pause parks the design
+PASS 22 paused head is stable
+PASS 23 resume advances in Deliver
+parked=112432 started=112432 cursor=121648
+PASS 24 starts from the parked sample
+PASS 25 pause parks the design
+PASS 26 paused head is stable
+PASS 27 resume advances in Edit
+parked=121648 started=121648 cursor=130864
+PASS 28 starts from the parked sample
+PASS 29 pause parks the design
+PASS 30 paused head is stable
+PASS 31 MP3 preview after workspace switch
+PASS 32 only the preview owner can stop the MP3
+PASS 33 MP3 paused
+PASS 34 MP3 resumes and advances
+PASS 35 MP3 resumes at the requested frame
+audio rate=48000 initial underruns=0 final underruns=0
+PASS 36 no new FIFO underruns or helper restart
+PASS 37 active workspace checkmark Library
+PASS 38 active workspace checkmark Edit
+PASS 39 active workspace checkmark Perform
+PASS 40 active workspace checkmark Deliver
+PASS 41 active workspace checkmark Edit
+PASS 42 new MIDI instrument and roll through Track menu

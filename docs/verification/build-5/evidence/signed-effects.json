@@ -1,0 +1,68 @@
+[
+  {
+    "mode": "native-effects",
+    "signedMainSha256": "4b58a384cd12586f39a29db9b9183e293bf02dd0241b052e0c62b41e73d5fdcf",
+    "success": true,
+    "inputs": 451,
+    "sameGraphAndHelperNoUnderruns": true,
+    "audioAtStart": {
+      "frames": 5120,
+      "busChannels": 2,
+      "deviceOutputChannels": [
+        "1",
+        "2"
+      ],
+      "outputRate": 48000.0,
+      "bufferFrames": 512,
+      "underruns": 0,
+      "heardEdit": 0,
+      "deviceFaultEpoch": 0
+    },
+    "audioAtEnd": {
+      "frames": 628224,
+      "busChannels": 2,
+      "deviceOutputChannels": [
+        "1",
+        "2"
+      ],
+      "outputRate": 48000.0,
+      "bufferFrames": 512,
+      "underruns": 0,
+      "heardEdit": 364,
+      "deviceFaultEpoch": 0
+    }
+  },
+  {
+    "mode": "advanced-effects",
+    "signedMainSha256": "4b58a384cd12586f39a29db9b9183e293bf02dd0241b052e0c62b41e73d5fdcf",
+    "success": true,
+    "inputs": 452,
+    "sameGraphAndHelperNoUnderruns": true,
+    "audioAtStart": {
+      "frames": 4608,
+      "busChannels": 16,
+      "deviceOutputChannels": [
+        "1",
+        "2"
+      ],
+      "outputRate": 48000.0,
+      "bufferFrames": 512,
+      "underruns": 0,
+      "heardEdit": 0,
+      "deviceFaultEpoch": 0
+    },
+    "audioAtEnd": {
+      "frames": 628736,
+      "busChannels": 16,
+      "deviceOutputChannels": [
+        "1",
+        "2"
+      ],
+      "outputRate": 48000.0,
+      "bufferFrames": 512,
+      "underruns": 0,
+      "heardEdit": 364,
+      "deviceFaultEpoch": 0
+    }
+  }
+]

@@ -1,0 +1,73 @@
+{
+  "sha256": "7dc03b3a8c0208261d165a21444ef43e4dd141801f602309637a3ab1c8bf9155",
+  "quarantineApplied": true,
+  "strictSignatureVerified": true,
+  "developerIdVerified": false,
+  "selfSignedIdentityVerified": true,
+  "gatekeeperExit": 3,
+  "verifiedBundle": {
+    "binaries": {
+      "Contents/Frameworks/libonnxruntime.1.22.1.dylib": {
+        "architecture": "arm64",
+        "macOSDeploymentTarget": "13.3",
+        "sdk": "14.4"
+      },
+      "Contents/Helpers/SoundPlusAI": {
+        "architecture": "arm64",
+        "macOSDeploymentTarget": "13.3",
+        "sdk": "27.2"
+      },
+      "Contents/Helpers/SoundPlusAudio": {
+        "architecture": "arm64",
+        "macOSDeploymentTarget": "12.0",
+        "sdk": "27.2"
+      },
+      "Contents/Helpers/SoundPlusPlugin": {
+        "architecture": "arm64",
+        "macOSDeploymentTarget": "12.0",
+        "sdk": "27.2"
+      },
+      "Contents/Helpers/SoundPlusPluginEditor.app/Contents/MacOS/SoundPlusPluginEditor": {
+        "architecture": "arm64",
+        "macOSDeploymentTarget": "12.0",
+        "sdk": "27.2"
+      },
+      "Contents/MacOS/SoundPlus": {
+        "architecture": "arm64",
+        "macOSDeploymentTarget": "12.0",
+        "sdk": "27.2"
+      }
+    },
+    "bundleFiles": {
+      "Contents/Frameworks/libonnxruntime.1.22.1.dylib": "f041e4b41acad7c3500504a92b21e056ba02e810c358b874cd6888e431217ca4",
+      "Contents/Helpers/SoundPlusAI": "18ece9b2036c3e6121fbd6cfa030773ba9f51e6a703b620e97f6e7199d65c3df",
+      "Contents/Helpers/SoundPlusAudio": "40dbf1b451f5a3c12cb2e38bf1c65cf744f2afecd47968d2bb7bf507bde74b8f",
+      "Contents/Helpers/SoundPlusPlugin": "78fc36c614b59d6358b1e03651928b8c5dca1c0a847edd8c742558829ab281b4",
+      "Contents/Helpers/SoundPlusPluginEditor.app/Contents/Info.plist": "bb1f0106954ef9847c71db01b72de4629e4101243fdf2b5729be3c5df4731cb5",
+      "Contents/Helpers/SoundPlusPluginEditor.app/Contents/MacOS/SoundPlusPluginEditor": "0ef457493f03a4a4e257cfce0049794643a5f58198d2138703e8bbea5e3ef54b",
+      "Contents/Helpers/SoundPlusPluginEditor.app/Contents/PkgInfo": "82502191c9484b04d685374f9879a0066069c49b8acae7a04b01d38d07e8eca0",
+      "Contents/Helpers/SoundPlusPluginEditor.app/Contents/Resources/RecentFilesMenuTemplate.nib": "718eb4c5a3a5564dd832ae9a36cf649f3ef257ce896dd921693eeb6101bd008a",
+      "Contents/Helpers/SoundPlusPluginEditor.app/Contents/_CodeSignature/CodeResources": "9b8570aee558651f95ec77d131bae7c43445f73040a70bbb941e5e4e54e880f9",
+      "Contents/Info.plist": "8db0afc39887316902fa7ecf31bb25f719cd4a5509d1e33e0b930864b0398608",
+      "Contents/MacOS/SoundPlus": "4b58a384cd12586f39a29db9b9183e293bf02dd0241b052e0c62b41e73d5fdcf",
+      "Contents/PkgInfo": "82502191c9484b04d685374f9879a0066069c49b8acae7a04b01d38d07e8eca0",
+      "Contents/Resources/Icon.icns": "f8f93f6ad212dfa67ebba61c074c8daeb8275c2c94e1fa36ed7d160ad64cd38e",
+      "Contents/Resources/Licenses/AGPL-3.0.txt": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
+      "Contents/Resources/Licenses/Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "Contents/Resources/Licenses/CLAP-upstream-CC0.txt": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
+      "Contents/Resources/Licenses/GPL-3.0.txt": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+      "Contents/Resources/Licenses/JUCE-8.0.6.txt": "4f635c4cf805e2c16c439199321a880225e1a1bc708a65bff113efa8000e7ffe",
+      "Contents/Resources/Licenses/Lucide-Attribution.txt": "eb35484798a21aacfb5f6fd4cca5bf79b74c440ef3d41ca753df76cdf2352979",
+      "Contents/Resources/Licenses/Lucide-ISC-and-Feather-MIT.txt": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
+      "Contents/Resources/Licenses/ONNXRuntime-MIT.txt": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674",
+      "Contents/Resources/Licenses/ONNXRuntime-ThirdPartyNotices.txt": "e00f828e0a33de591a355ae6606d2625f5758da7d2c844db7821c9dd3e3647b6",
+      "Contents/Resources/Licenses/VST3-SDK.txt": "b8f97584fe732983e7924221e6afc6f7355556fe28e6f494352a40f68aadb309",
+      "Contents/Resources/Licenses/VST3-base.txt": "0f2816e420690499dcf916da261b309f950a7f9f25d322e5c0d8bc883a1c7dff",
+      "Contents/Resources/Licenses/VST3-interfaces.txt": "b8f97584fe732983e7924221e6afc6f7355556fe28e6f494352a40f68aadb309",
+      "Contents/Resources/Licenses/VST3-public-sdk.txt": "0f2816e420690499dcf916da261b309f950a7f9f25d322e5c0d8bc883a1c7dff",
+      "Contents/Resources/RecentFilesMenuTemplate.nib": "718eb4c5a3a5564dd832ae9a36cf649f3ef257ce896dd921693eeb6101bd008a",
+      "Contents/Resources/resolve-transfer.py": "e74924958108adab7de4e993a792327104d0af35dc615cee3d18370439c1a418",
+      "Contents/_CodeSignature/CodeResources": "c4e7282820b01739508107319a72b0533abe07d308d79cdeb08a1a11d2e14c07"
+    }
+  }
+}

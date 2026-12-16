@@ -1,0 +1,2945 @@
+{
+  "candidate": {
+    "binaryPath": "build/m09-release/SoundPlus_artefacts/Release/SoundPlus.app/Contents/MacOS/SoundPlus",
+    "binarySha256": "9884304005122f95f87509fe58ec6c92822e1046ff91ee3219056c30ab4f5bec",
+    "commit": "d294ab31f39800b6b0453e09a9ae8acb778fc73d",
+    "manifestSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48",
+    "registrySha256": "c3781cfb9047086419c970c0320824568bfd8acc5ee65dd6b5077d12416e2605",
+    "tree": "4fd3903dab419f681b234e9c13bc58a0c76221e9"
+  },
+  "catalog": "Isolated generated QA catalogs and media for the frozen checkout and the separately signed ZIP. No live user catalog.",
+  "createdUtc": "2026-12-16T01:47:18+00:00",
+  "platform": "Apple Silicon, macOS 26.7.3, SDK 27.2, arm64 Release 0.2.0 (5)",
+  "results": {
+    "JRN-01": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "JRN-02": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "JRN-03": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "JRN-04": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "JRN-05": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "JRN-06": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "JRN-07": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M00-01": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M00-02": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M00-03": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M00-04": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M00-05": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M00-06": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M00-07": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M00-08": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M00-09": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M00-10": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M00-11": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M00-12": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M01-01": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M01-02": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M01-03": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M01-04": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M01-05": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M01-06": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M01-07": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M01-08": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M01-09": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M01-10": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M01-11": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M01-12": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M01-13": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M01-14": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M01-15": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M02-01": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M02-02": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M02-03": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M02-04": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M02-05": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M02-06": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M02-07": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M02-08": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M02-09": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M02-10": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M02-11": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M02-12": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M02-13": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M02-14": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M02-15": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M03-01": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M03-02": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M03-03": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M03-04": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M03-05": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M03-06": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M03-07": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M03-08": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M03-09": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M03-10": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M03-11": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M03-12": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M03-13": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M03-14": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M03-15": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M04-01": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M04-02": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M04-03": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M04-04": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M04-05": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M04-06": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M04-07": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M04-08": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M04-09": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M04-10": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M04-11": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M04-12": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M04-13": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M04-14": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M04-15": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M05-01": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M05-02": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M05-03": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M05-04": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M05-05": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M05-06": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M05-07": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M05-08": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M05-09": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M05-10": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M05-11": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M05-12": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M05-13": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M05-14": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M05-15": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M05-16": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M05-17": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M06-01": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M06-02": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M06-03": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M06-04": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M06-05": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M06-06": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M06-07": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M06-08": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M06-09": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M06-10": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M06-11": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M06-12": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M06-13": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M06-14": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M06-15": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M06-16": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M07-01": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M07-02": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M07-03": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M07-04": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M07-05": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M07-06": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M07-07": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M07-08": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M07-09": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M07-10": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M07-11": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M07-12": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M07-13": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M07-14": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M07-15": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M07-16": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M08-01": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M08-02": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M08-03": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M08-04": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M08-05": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M08-06": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M08-07": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M08-08": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M08-09": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M08-10": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M08-11": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M08-12": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M08-13": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M08-14": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M08-15": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M08-16": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M09-01": {
+      "status": "Partial",
+      "actual": "Verified the detached clean release build and both signed-app benchmarks. Local copies of the pinned tools and dependencies were used. Fresh dependency download and independent Mac reproduction remain open.",
+      "owner": "Codex local automated QA",
+      "runUtc": "2026-12-16T01:51:56+00:00",
+      "evidence": [
+        {
+          "path": "evidence/candidate.json",
+          "bytes": 9835,
+          "sha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        },
+        {
+          "path": "evidence/signed-effects.json",
+          "bytes": 1513,
+          "sha256": "4a630c18b1eea0495e6d4830dee2598a292bc4d96ee28646762c552abb44eb0f",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        }
+      ]
+    },
+    "M09-02": {
+      "status": "Partial",
+      "actual": "Compared all 536 archived files with the checkout. The SBOM, build scripts and notices are present. Legal review and release-owner approval remain open.",
+      "owner": "Codex local automated QA",
+      "runUtc": "2026-12-16T01:51:56+00:00",
+      "evidence": [
+        {
+          "path": "evidence/sbom.cdx.json",
+          "bytes": 3479,
+          "sha256": "4970a4a9d77be3d0cb4b42d232ab16ec5d898fc5183aaf970b393ac5943f43a6",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        },
+        {
+          "path": "evidence/source-check.json",
+          "bytes": 525,
+          "sha256": "6688286a00f762d88144eccba4a329fbb5ae6e5046bda06601f2d089e7b81612",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        }
+      ]
+    },
+    "M09-03": {
+      "status": "Partial",
+      "actual": "Verified nested signatures, entitlements, runtime, timestamp and certificate pin for private QA. Developer ID signing and distribution approval remain open.",
+      "owner": "Codex local automated QA",
+      "runUtc": "2026-12-16T01:51:56+00:00",
+      "evidence": [
+        {
+          "path": "evidence/manifest.json",
+          "bytes": 11257,
+          "sha256": "e286865d233f1dafb911afa708002a036df582428dba27b3d653cf15f37aa822",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        },
+        {
+          "path": "evidence/archive.json",
+          "bytes": 4840,
+          "sha256": "c057d7cea4aa24207504284f038f24507bd5b51104294ac9a46e0403aae7728f",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        }
+      ]
+    },
+    "M09-04": {
+      "status": "Blocked",
+      "actual": "No usable Developer ID Application identity on this host. No authorized notarization submission or staple.",
+      "owner": "Codex local automated QA",
+      "runUtc": "2026-12-16T01:51:56+00:00",
+      "evidence": [
+        {
+          "path": "evidence/manifest.json",
+          "bytes": 11257,
+          "sha256": "e286865d233f1dafb911afa708002a036df582428dba27b3d653cf15f37aa822",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        }
+      ]
+    },
+    "M09-05": {
+      "status": "Fail",
+      "actual": "Both local quarantine checks returned Gatekeeper exit 3 for the self-signed ZIP. The acceptance criterion is unmet. A clean-account install is still required for a public build.",
+      "owner": "Codex local automated QA",
+      "runUtc": "2026-12-16T01:51:56+00:00",
+      "evidence": [
+        {
+          "path": "evidence/archive.json",
+          "bytes": 4840,
+          "sha256": "c057d7cea4aa24207504284f038f24507bd5b51104294ac9a46e0403aae7728f",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        },
+        {
+          "path": "evidence/manifest.json",
+          "bytes": 11257,
+          "sha256": "e286865d233f1dafb911afa708002a036df582428dba27b3d653cf15f37aa822",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        }
+      ]
+    },
+    "M09-06": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M09-07": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M09-08": {
+      "status": "Partial",
+      "actual": "Reviewed 36 virtual-controller timing scenarios including 18 using current buffering with zero underruns. Virtual disconnect tests passed with two CoreMIDI disconnect diagnostics. Physical controller, microphone reconnect and end-to-end latency remain open.",
+      "owner": "Codex local automated QA",
+      "runUtc": "2026-12-16T01:51:56+00:00",
+      "evidence": [
+        {
+          "path": "evidence/midi.json",
+          "bytes": 22616,
+          "sha256": "ebd96bf766722b8e023f36ca492e2287319480313121fd82322a6eb07d87596c",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        },
+        {
+          "path": "evidence/midi-log.txt",
+          "bytes": 437,
+          "sha256": "beadb1bc8ea5ec35a049816091ad5333a2478c7ea1cb2a86d623f560a99f38d5",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        }
+      ]
+    },
+    "M09-09": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M09-10": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M09-11": {
+      "status": "Pass",
+      "actual": "The extracted audio helper recovered from a forced exit and watchdog stall. The test verified the saved document, current recipe and finalized file hash through reconnect. The file hash was independently rechecked. This covers the helper-crash route.",
+      "owner": "Codex local automated QA",
+      "runUtc": "2026-12-16T01:51:56+00:00",
+      "evidence": [
+        {
+          "path": "evidence/signed-checks.json",
+          "bytes": 3707,
+          "sha256": "8af9a166742d8c0522be72ee383ae155297da99cb9117e495c463c95bbfc6e6c",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        },
+        {
+          "path": "evidence/manifest.json",
+          "bytes": 11257,
+          "sha256": "e286865d233f1dafb911afa708002a036df582428dba27b3d653cf15f37aa822",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        }
+      ]
+    },
+    "M09-12": {
+      "status": "Partial",
+      "actual": "The signed executable completed native and advanced effects workloads with AI disabled and an empty model directory. External network isolation and the full Library, Edit, Mixer and Perform journey remain open.",
+      "owner": "Codex local automated QA",
+      "runUtc": "2026-12-16T01:51:56+00:00",
+      "evidence": [
+        {
+          "path": "evidence/signed-effects.json",
+          "bytes": 1513,
+          "sha256": "4a630c18b1eea0495e6d4830dee2598a292bc4d96ee28646762c552abb44eb0f",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        },
+        {
+          "path": "evidence/manifest.json",
+          "bytes": 11257,
+          "sha256": "e286865d233f1dafb911afa708002a036df582428dba27b3d653cf15f37aa822",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        }
+      ]
+    },
+    "M09-13": {
+      "status": "Pass",
+      "actual": "Reverified the clean checkout, executable, logs and full unchanged bundle after the unfiltered 74/74 freeze. The installed vendor test defaults to a no-op, so it was additionally enabled against extracted signed helpers. All six cases passed.",
+      "owner": "Codex local automated QA",
+      "runUtc": "2026-12-16T01:51:56+00:00",
+      "evidence": [
+        {
+          "path": "evidence/candidate.json",
+          "bytes": 9835,
+          "sha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        },
+        {
+          "path": "evidence/ctest.txt",
+          "bytes": 5612,
+          "sha256": "eac1dcadf630c5643b218fea7cde91c406008000f26bf7c6b3d3723f1b498845",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        },
+        {
+          "path": "evidence/signed-checks.json",
+          "bytes": 3707,
+          "sha256": "8af9a166742d8c0522be72ee383ae155297da99cb9117e495c463c95bbfc6e6c",
+          "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+          "candidateSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48"
+        }
+      ]
+    },
+    "M09-14": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M09-15": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "M09-16": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-AUT-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-AUT-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-AUT-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-AUT-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-AUT-005": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-AUT-006": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-AUT-007": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-AUT-008": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-AUT-009": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-AUT-010": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-AUT-011": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-AUT-012": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-AUT-013": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-AUT-014": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-005": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-006": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-007": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-008": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-009": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-010": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-011": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-012": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-013": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-014": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-015": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-016": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-017": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-018": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-019": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-020": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-021": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-022": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-023": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-024": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-025": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-026": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-027": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-028": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-029": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-DSP-030": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ERR-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ERR-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ERR-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ERR-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ERR-005": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ERR-006": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ERR-007": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ERR-008": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ERR-009": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ERR-010": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ERR-011": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ERR-012": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FAD-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FAD-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FAD-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FAD-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FAD-005": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FAD-006": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FAD-007": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FAD-008": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FAD-009": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FAD-010": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FAD-011": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FAD-012": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FX-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FX-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FX-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FX-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FX-005": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FX-006": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FX-007": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FX-008": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FX-009": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-FX-010": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-MUT-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-MUT-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-MUT-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-MUT-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-MUT-005": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-MUT-006": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-MUT-007": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-MUT-008": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-MUT-009": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-MUT-010": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PER-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PER-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PER-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PER-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PER-005": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PER-006": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PER-007": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PER-008": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PHY-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PHY-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PHY-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PHY-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PHY-005": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PHY-006": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PHY-007": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PST-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PST-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PST-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PST-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PST-005": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PST-006": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PST-007": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PST-008": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PST-009": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-PST-010": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RCV-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RCV-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RCV-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RCV-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-REC-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-REC-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-REC-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-REC-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-REC-005": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-REC-006": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-REC-007": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-REC-008": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ROLE-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ROLE-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ROLE-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ROLE-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ROLE-005": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ROLE-006": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ROLE-007": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ROLE-008": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ROLE-009": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ROLE-010": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ROLE-011": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-ROLE-012": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RTE-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RTE-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RTE-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RTE-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RTE-005": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RTE-006": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RTE-007": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RTE-008": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RTE-009": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RTE-010": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RTE-011": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RTE-012": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RTE-013": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-RTE-014": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-005": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-006": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-007": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-008": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-009": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-010": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-011": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-012": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-013": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-014": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-015": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-016": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-017": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-018": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-019": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SND-020": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SPA-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SPA-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SPA-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SPA-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SPA-005": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SPA-006": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SPA-007": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SPA-008": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SPA-009": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SPA-010": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SPD-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SPD-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SPD-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-SPD-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-STEM-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-STEM-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-STEM-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-STEM-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-STEM-005": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-STEM-006": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-STEM-007": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-STEM-008": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-STEM-009": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-STEM-010": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-STEM-011": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-STEM-012": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-STEM-013": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-STEM-014": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-UI-001": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-UI-002": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-UI-003": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-UI-004": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-UI-005": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-UI-006": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-UI-007": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-UI-008": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-UI-009": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-UI-010": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-UI-011": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-UI-012": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-UI-013": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "MX-UI-014": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-ED-01": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-ED-02": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-ED-03": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-ED-04": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-ED-05": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-GLO-01": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-GLO-02": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-GLO-03": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-GLO-04": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-LIB-01": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-LIB-02": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-LIB-03": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-LIB-04": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-PER-01": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-PER-02": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-PER-03": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-PER-04": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-REG-01": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-REG-02": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-REG-03": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-RES-01": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-RES-02": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-RES-03": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-RES-04": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-RES-05": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    },
+    "TX-RES-06": {
+      "actual": "",
+      "evidence": [],
+      "owner": "",
+      "runUtc": "",
+      "status": "Not Run"
+    }
+  },
+  "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+  "version": 2
+}

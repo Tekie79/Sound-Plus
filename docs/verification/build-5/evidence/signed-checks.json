@@ -1,0 +1,126 @@
+{
+  "zipSha256": "7dc03b3a8c0208261d165a21444ef43e4dd141801f602309637a3ab1c8bf9155",
+  "extractedInventoryVerified": true,
+  "signedExecutableSha256": "4b58a384cd12586f39a29db9b9183e293bf02dd0241b052e0c62b41e73d5fdcf",
+  "suites": [
+    {
+      "suite": "hosted-vendor-automation",
+      "exit": 0,
+      "lastLine": "Installed hosted automation: 6 exact vendor/Apple parameter scheduling cases passed"
+    },
+    {
+      "suite": "view-commands",
+      "exit": 0,
+      "lastLine": "PASS actual view comparison, model toggles and minimum geometry: 110 checks"
+    },
+    {
+      "suite": "playback-search",
+      "exit": 0,
+      "lastLine": "Library playback/search checks: 63377 passed"
+    },
+    {
+      "suite": "audio-health",
+      "exit": 0,
+      "lastLine": "PASS intentional SIGKILL / SIGSTOP watchdog / explicit reconnect, diagnostics and document/output preservation"
+    },
+    {
+      "suite": "designer-transport",
+      "exit": 0,
+      "lastLine": "PASS native live control, search/index, clock, late seek/Stop/cancel and forward grains: 4781 checks"
+    },
+    {
+      "suite": "designer",
+      "exit": 0,
+      "lastLine": "Designer checks passed: 66299"
+    }
+  ],
+  "installedAutomation": [
+    {
+      "plugin": {
+        "name": "OldSkoolVerb",
+        "version": "2.14",
+        "format": "VST3"
+      },
+      "layout": "mono-v1",
+      "parameter": "DryGain",
+      "nativeId": "11",
+      "maxError": 0.0,
+      "oracle": "Retained direct block-control scheduling reference; not an independent proprietary DSP implementation"
+    },
+    {
+      "plugin": {
+        "name": "OldSkoolVerb",
+        "version": "2.14",
+        "format": "VST3"
+      },
+      "layout": "stereo-v1",
+      "parameter": "DryGain",
+      "nativeId": "11",
+      "maxError": 0.0,
+      "oracle": "Retained direct block-control scheduling reference; not an independent proprietary DSP implementation"
+    },
+    {
+      "plugin": {
+        "name": "LV50A",
+        "version": "1.0.0",
+        "format": "VST3"
+      },
+      "layout": "mono-v1",
+      "parameter": "Trim",
+      "nativeId": "3568674",
+      "maxError": 0.0,
+      "oracle": "Retained direct block-control scheduling reference; not an independent proprietary DSP implementation"
+    },
+    {
+      "plugin": {
+        "name": "LV50A",
+        "version": "1.0.0",
+        "format": "VST3"
+      },
+      "layout": "stereo-v1",
+      "parameter": "Trim",
+      "nativeId": "3568674",
+      "maxError": 0.0,
+      "oracle": "Retained direct block-control scheduling reference; not an independent proprietary DSP implementation"
+    },
+    {
+      "plugin": {
+        "name": "AUDelay",
+        "version": "1.6.0",
+        "format": "AudioUnit"
+      },
+      "layout": "mono-v1",
+      "parameter": "Dry/Wet Mix",
+      "nativeId": "0",
+      "maxError": 0.0,
+      "oracle": "Retained direct block-control scheduling reference; not an independent proprietary DSP implementation"
+    },
+    {
+      "plugin": {
+        "name": "AUDelay",
+        "version": "1.6.0",
+        "format": "AudioUnit"
+      },
+      "layout": "stereo-v1",
+      "parameter": "Dry/Wet Mix",
+      "nativeId": "0",
+      "maxError": 0.0,
+      "oracle": "Retained direct block-control scheduling reference; not an independent proprietary DSP implementation"
+    }
+  ],
+  "recovery": {
+    "savedDocumentPreserved": true,
+    "durableSha256": "0a573d363ceab5a90dfae7b5e5a433770f9c154690ca81141f82affd00af623f",
+    "durableFrames": 960000,
+    "classifications": [
+      "helperSignalExit",
+      "watchdogTimeout",
+      "explicitReconnect"
+    ]
+  },
+  "transport": {
+    "initialUnderruns": 0,
+    "finalUnderruns": 0,
+    "timecodedCaptureMaxError": 0.0
+  }
+}

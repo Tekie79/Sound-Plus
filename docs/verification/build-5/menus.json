@@ -1,0 +1,75 @@
+{
+  "File": [
+    "New Design",
+    "Open Design…",
+    "Save design",
+    "Open sound…",
+    "Import MIDI file…",
+    "Import CUE markers…",
+    "Render Design",
+    "Delivery Options",
+    "Settings",
+    "Restore catalog backup…"
+  ],
+  "Edit": [
+    "disabled Undo",
+    "disabled Redo",
+    "Split at playhead",
+    "Duplicate selection",
+    "Stretch Clip",
+    "Reverse selected audio clip",
+    "Move clip earlier one frame",
+    "Move clip later one frame"
+  ],
+  "View": [
+    "Library",
+    "Edit",
+    "Perform",
+    "Deliver",
+    "Find sounds",
+    "Search Commands…"
+  ],
+  "Track": [
+    "New audio track",
+    "New MIDI instrument and piano roll",
+    "Open selected MIDI piano roll",
+    "Blend two free clips on empty pad"
+  ],
+  "Transport": [
+    "Play / Pause",
+    "Return to Start",
+    "Add Marker",
+    "Previous cue or marker",
+    "Next cue or marker"
+  ],
+  "Effects": [
+    "Effects and plug-ins",
+    "Generate SFX",
+    "Transform Audio",
+    "Render stretched copy (keep pitch)…",
+    "Pitch shift (keep length)…",
+    "Doppler pass-by…",
+    "Seamless loop / ambience bed…",
+    "Upmix stereo to 5.1…",
+    "Reverse reverb swell…",
+    "Tape stop…",
+    "Tape start…",
+    "Frequency shift…",
+    "Ring modulation…",
+    "Cross-synthesis (vocoder): selected clip shaped by the next selected clip",
+    "Align transients (impact stacker)"
+  ],
+  "Picture": [
+    "Previous cue or marker",
+    "Next cue or marker",
+    "Open video file…",
+    "Render proxy from linked Resolve range",
+    "Show window",
+    "Check proxy matches the Resolve edit",
+    "Detect cuts and hits",
+    "Accept proposals as spots",
+    "Clear proposals",
+    "Slip picture later 1 frame",
+    "Slip picture earlier 1 frame"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "candidate": {
+    "binaryPath": "build/m09-release/SoundPlus_artefacts/Release/SoundPlus.app/Contents/MacOS/SoundPlus",
+    "binarySha256": "9884304005122f95f87509fe58ec6c92822e1046ff91ee3219056c30ab4f5bec",
+    "commit": "d294ab31f39800b6b0453e09a9ae8acb778fc73d",
+    "manifestSha256": "8f7461e8cbfd5fe8fbde436401a898092da5e0e7d9b7a4fdaeaf8e2709095a48",
+    "registrySha256": "c3781cfb9047086419c970c0320824568bfd8acc5ee65dd6b5077d12416e2605",
+    "tree": "4fd3903dab419f681b234e9c13bc58a0c76221e9"
+  },
+  "createdUtc": "2026-12-16T01:47:18+00:00",
+  "runId": "639c3c7a-4397-4d2e-9b83-cf9d953e3790",
+  "version": 2
+}

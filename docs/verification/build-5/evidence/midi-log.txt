@@ -1,0 +1,10 @@
+26/74 Testing: midi_sequencing
+MIDI sequencing/sampler: 1049 checks passed
+31/74 Testing: source_pools
+CoreMIDI error: 372 - ffffffce
+Source pool model/session scenarios passed (49694 assertions)
+55/74 Testing: designer_session
+CoreMIDI error: 372 - ffffffce
+PASS Designer session lifetimes, recovery/retry, shutdown, folder history and transport ownership: 314 checks
+64/74 Testing: midi_instruments
+MIDI instrument: 8910 checks passed

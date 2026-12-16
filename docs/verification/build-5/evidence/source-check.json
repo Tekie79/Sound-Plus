@@ -1,0 +1,18 @@
+{
+  "fileCount": 536,
+  "matchesCheckout": true,
+  "sha256": "9f5be60fc85a4a9e99332cd88bc81d6efcf7cd1eb8c74ddad288aefdabe272a6",
+  "licenses": [
+    "resources/licenses/AGPL-3.0.txt",
+    "resources/licenses/Apache-2.0.txt",
+    "resources/licenses/CLAP-upstream-CC0.txt",
+    "resources/licenses/GPL-3.0.txt",
+    "resources/licenses/Lucide-Attribution.txt",
+    "resources/licenses/Lucide-ISC-and-Feather-MIT.txt"
+  ],
+  "bootstrap": [
+    "CMakeLists.txt",
+    "scripts/bootstrap.sh",
+    "scripts/fetch_runtime.py"
+  ]
+}
