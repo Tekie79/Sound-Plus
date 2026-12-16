@@ -100,7 +100,7 @@ In Light, clip and warning indicators are effectively invisible. That is a defec
    All are message-thread only and never read by audio or catalog services, as `Theme.h` already requires.
 6. **Settings UI.** The "Appearance" section becomes a swatch grid: each card is a mini Library row with a waveform, meter and button in that theme. Below it are the Accent, Density, Text size and "Match macOS" rows. Changes preview live; there's no Apply button.
 7. **Invariants that must hold in every theme:**
-   - Fade controls stay pinned to clip upper corners, 10 logical points, subtle two-tone, subdued opacity.
+   - Fade triangles follow the upper endpoints of their curves with a subtle two-tone accent at 10 logical points.
    - Lucide icons re-tint from tokens; the SVGs are unchanged.
    - The selected-state shape cue (`selectedMark`) stays.
    - The automation lane keeps one lane and the Volume default.

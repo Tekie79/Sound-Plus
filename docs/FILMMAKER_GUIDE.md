@@ -22,6 +22,19 @@ Use **Picture → Open video file**. Run **Detect cuts and hits**, then review t
 
 Select the audio clip, set its sync point at the impact, and use **Picture → Place clip sync on cue**. Use **Tools** to nudge the clip one frame earlier or later. A sync point that would push the start of the clip before zero needs a shorter lead-in or a later cue. If the overlap count appears, right-click where the clips overlap and choose **Select overlapping clip** to pick the one you intend to change.
 
+Use **M** to mute a track and **S** to solo it. Drag the triangle at the top of a fade to move the end of the fade-in or the start of the fade-out. Hold **Shift** to pick the fade-out when the handles overlap.
+
+| To change an audio clip | Gesture |
+| --- | --- |
+| Trim the source | Drag an edge below the fade handle. |
+| Fit the sound to a cut and keep its pitch | Hold **Option** before dragging the right edge. Watch the duration and percentage. Hold **Command** as well to bypass snapping. Release to render, or press **Escape** to cancel the drag. |
+| Copy in multitrack Edit | Option-drag the clip body. |
+| Slip the source within a multitrack clip | Shift-Option-drag the clip body. In the layer canvas, use Option-drag on the body. |
+
+Stretch works on an unlocked audio clip outside a source pool. It uses up to ten minutes of selected source audio per edit, from 25% to 400% duration within the timeline limit. The track, effects and start stay in place. The fades scale to the new length. The **Design Tools** folder under the design output folder holds the new WAV and its source record. Keep them with your project. **Command-Z** restores the original clip. For a different stretch of the same sound, undo first to work from the original recording.
+
+Use **Space** or **Play** to pause and resume. Edit, Perform, the MIDI editor and Deliver share the design playhead. Library auditions keep their own position and range. If you import notes before choosing an instrument, the audio in the mix can still play. Load a sample or instrument to hear the notes and complete the mix. Recorded takes replay from the start for accurate effect history.
+
 **Command-K** searches commands. Try `open video`, `split`, `effects`, `piano roll` or `export wav`. Use the arrow keys and Return to run a command. Escape closes the search. **Command-S** saves the design.
 
 ## 3. Change the perspective

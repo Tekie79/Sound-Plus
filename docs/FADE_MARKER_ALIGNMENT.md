@@ -1,6 +1,10 @@
 # Fade marker alignment follow-up
 
-## Current behavior: fixed square corner controls
+## Current behavior on the filmmaker branch
+
+The December 15 request replaces the earlier corner rule. Both timelines now draw a two-tone triangle at each fade’s upper endpoint. The marker and its pointer target move together. The handles are 10 logical points high and narrow when a clip is less than 10 points wide. Shift selects OUT at an overlap. See the [current checks](EDIT_TRANSPORT_QA.md).
+
+## Earlier fixed square corner controls
 
 Following the later UI clarification, the larger **13 × 13 logical point square controls** are pinned inside the clip's top-left and top-right corners. Each uses a bright accent half and a faded accent half, mirrored for IN/OUT, with no diagonal stroke. Their position depends only on the clip bounds. Dragging a control changes the corresponding fade duration and moves the curve, while the control stays fixed. Curve endpoints continue to meet the top border. Interior curve-point editing and presets remain available. This replaces the moving endpoint-marker positioning described in the earlier pass below.
 
