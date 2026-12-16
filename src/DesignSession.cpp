@@ -2,6 +2,7 @@
 #include "SurroundTouch.h"
 #include "AdvancedIR.h"
 #include "DesignSession.h"
+#include "DesignToolJob.h"
 #include "PictureCues.h"
 #include "TrackModel.h"
 #include "PerformanceState.h"
@@ -310,7 +311,7 @@ bool DesignSession::enqueue(Stamp token, std::function<std::function<void()>()> 
                             safe->autosaveRetry = safe->services.now() + 1000;
                         }
                         if (token.kind == Operation::preview)
-                            safe->previewWaiting = false;
+                            safe->stop();
                         if (token.kind == Operation::input)
                             safe->finishInputContext();
                         if (token.kind == Operation::midi)
@@ -332,6 +333,8 @@ bool DesignSession::enqueue(Stamp token, std::function<std::function<void()>()> 
     if (!accepted)
     {
         finishOperation(token);
+        if (token.kind == Operation::preview)
+            stop();
         if (token.kind == Operation::input)
             finishInputContext();
         if (token.kind == Operation::midi)
@@ -1562,6 +1565,123 @@ void DesignSession::placeToolRender(const juce::File &file, const ToolPlacement 
     if (!accepted)
         outcome->settle(false, "Background queue is busy; nothing was changed");
 }
+void DesignSession::stretchClip(const DesignLayer &original, int64_t timelineFrames)
+{
+    const auto designRate = document.sampleRate;
+    const auto duration = layerDuration(original, designRate);
+    if (duration <= 0 || timelineFrames == duration)
+        return;
+    const double factor = (double)timelineFrames / duration;
+    ToolPlacement target{
+        "Time stretch", document.id, document.activeVariation, document.activeTake, original.trackId,
+        original.id,    original,    original.placement};
+    auto problem = toolPlacementProblem(target);
+    if (problem.isEmpty() && (original.pool || original.locked || document.activeTake.isNotEmpty() ||
+                              midiBusy() || takeBusy() || inputBusy()))
+        problem = "Stretch requires an unlocked audio clip outside recording, takes and source pools";
+    if (factor < .25 || factor > 4 || timelineFrames > maxDesignSeconds * designRate - original.placement)
+        problem = "Stretch must fit the timeline and stay between 25% and 400%";
+    if (problem.isNotEmpty())
+    {
+        message = problem;
+        notify();
+        return;
+    }
+
+    // Only a successful edit adopts the render. A cancelled job, stale completion
+    // or rejected edit releases both the generated WAV and its provenance.
+    struct PendingStretch
+    {
+        juce::File file;
+        bool adopted = false;
+        ~PendingStretch()
+        {
+            if (!adopted && file != juce::File())
+                discardToolResult(file);
+        }
+    };
+    auto folder = outputFolder().getChildFile("Design Tools");
+    protectStartupEdits();
+    working = true;
+    message = "Stretching " + original.name + " to " + juce::String(timelineFrames / designRate, 3) + " s";
+    juce::Component::SafePointer<DesignSession> safe(this);
+    enqueue(
+        stamp(Operation::import),
+        [safe, target, designRate, factor, folder]
+        {
+            const auto &l = target.source;
+            ToolInput input{"source",           l.id,       l.trackId, l.name, l.source, l.region.startSample,
+                            l.region.endSample, l.placement};
+            const std::map<juce::String, double> params{{"factor", factor}};
+            auto estimate = estimateTool("time-stretch", params, input.last - input.first, l.source.channels,
+                                         l.source.sampleRate);
+            ToolMemoryReservation memory(estimate.bytes);
+            if (!memory.ok())
+                throw std::runtime_error(
+                    "Not enough memory for this stretch. Shorten the clip or try again later.");
+            double rate = 0;
+            auto buffer = readToolInput(input, rate);
+            auto result = tools::timeStretch(buffer, rate, factor);
+            auto output = std::make_shared<PendingStretch>();
+            auto leaf =
+                l.source.name.substring(0, 80) + "-" + juce::Uuid().toString().substring(0, 10) + ".wav";
+            output->file = writeToolResult(result, rate, 1, folder, leaf, "time-stretch", params,
+                                           {toolInputIdentity(input, rate)});
+            FileStamp current;
+            if (!fileStamp(juce::File(l.source.path), current) || current.size != l.source.size ||
+                current.modified != l.source.modified || current.inode != l.source.inode)
+                throw std::runtime_error("Source changed while stretching. The clip was left unchanged.");
+            auto asset = inspectDesignSource(output->file);
+            if (asset.channels != l.source.channels || asset.samples != result.getNumSamples())
+                throw std::runtime_error("Could not verify stretched audio");
+            asset.layoutOverride = l.source.layoutOverride;
+            asset.detectedChannels = l.source.detectedChannels;
+            asset.layoutConfidence = l.source.layoutConfidence;
+            return [safe, target, asset, output, designRate, factor]
+            {
+                safe->working = !safe->acceptedImports.empty();
+                if (auto issue = safe->toolPlacementProblem(target); issue.isNotEmpty())
+                {
+                    safe->message = issue;
+                    return;
+                }
+                const auto *current = findClip(safe->document.activeMix(), target.clip);
+                if (safe->gesture || safe->document.sampleRate != designRate ||
+                    current->rate != target.source.rate || current->locked || current->pool ||
+                    current->source.id != target.source.source.id ||
+                    current->source.revision != target.source.source.revision ||
+                    current->source.layoutOverride.id != target.source.source.layoutOverride.id ||
+                    safe->midiBusy() || safe->takeBusy() || safe->inputBusy())
+                {
+                    safe->message = "Stretch cancelled because the clip or recording state changed";
+                    return;
+                }
+                safe->edit(target.label,
+                           [&](auto &d)
+                           {
+                               auto &clip = *findClip(d.activeMix(), target.clip);
+                               const auto offset = clip.sync - clip.region.startSample;
+                               auto rendered = makeDesignLayer(asset, 0, asset.samples, true);
+                               clip.source = rendered.source;
+                               clip.region = rendered.region;
+                               clip.external = true;
+                               clip.splitHistory.reset();
+                               clip.sync =
+                                   std::clamp<int64_t>(std::llround(offset * factor), 0, asset.samples - 1);
+                               clip.fadeIn = std::llround(clip.fadeIn * factor);
+                               clip.fadeOut = std::llround(clip.fadeOut * factor);
+                           });
+                const auto *placed = findClip(safe->document.activeMix(), target.clip);
+                if (placed && placed->source.id == asset.id)
+                {
+                    output->adopted = true;
+                    safe->message = "Stretched " + placed->name + " to " +
+                                    juce::String(layerDuration(*placed, designRate) / designRate, 3) + " s";
+                }
+            };
+        });
+    notify();
+}
 void DesignSession::replaceSource(const juce::String &id, const juce::File &file)
 {
     for (auto &l : document.activeMix().layers)
@@ -1897,6 +2017,19 @@ void DesignSession::schedulePreview(const juce::String &mode)
     auto position = document.playhead;
     if (mode == "midi-monitor" || mode == "midi-record" || !monitoredMidi.empty())
         snapshot.activeMix().duration = (int64_t)std::llround(snapshot.sampleRate * 3600);
+    if (mode == "play" && snapshot.activeTake.isEmpty())
+    {
+        const auto &mix = snapshot.activeMix();
+        juce::StringArray silent;
+        for (const auto &clip : mix.midiClips)
+            if (!clip.mute && !clip.notes.empty())
+                if (auto *track = findTrack(mix, clip.track); track && !track->instrument)
+                    silent.addIfNotAlreadyThere(track->name);
+        if (!silent.isEmpty())
+            message = "Load a sample or instrument to hear " + silent.joinIntoString(", ");
+        else if (message.startsWith("Load a sample or instrument to hear "))
+            message.clear();
+    }
     auditionContext = designPlaybackContext(snapshot);
     auto file =
         directory.getChildFile("designer-preview").getChildFile(juce::Uuid().toString() + ".soundplus");
@@ -1931,6 +2064,13 @@ void DesignSession::schedulePreview(const juce::String &mode)
                 else
                     safe->expectedGeneration =
                         safe->services.play("design:" + snapshot.id, file, position, mode);
+                if (!safe->expectedGeneration)
+                {
+                    safe->active = safe->previewWaiting = false;
+                    safe->message = "Playback unavailable while another transport owns the device";
+                    safe->notify();
+                    return;
+                }
                 safe->publishedStructure = designStructure(snapshot);
                 safe->previewWaiting = false;
                 // Edits made while the snapshot/seek was preparing belong to
@@ -1951,6 +2091,11 @@ void DesignSession::schedulePreview(const juce::String &mode)
 }
 void DesignSession::play()
 {
+    if (midiBusy())
+    {
+        stopMidiRecording();
+        return;
+    }
     if (inputBusy())
     {
         stopInputRecording();
@@ -1964,11 +2109,19 @@ void DesignSession::play()
     if (ownsPlayback())
     {
         stop();
+        if (document.activeTake.isEmpty() && document.playhead < designPreviewEnd(document))
+        {
+            pausedDesign = document.id;
+            pausedFrame = document.playhead;
+            notify();
+        }
         return;
     }
     if ((performanceMix().layers.empty() && !hasMidi(performanceMix())) || replacing)
         return;
-    document.playhead = designPlayStart(document, document.playhead);
+    if (!isPaused() || document.playhead >= designPreviewEnd(document))
+        document.playhead = designPlayStart(document, document.playhead);
+    pausedFrame = -1;
     if (onBeforePlay)
         onBeforePlay();
     active = true;
@@ -2059,12 +2212,19 @@ void DesignSession::stop()
     endAutomationWrite();
     endSquareTouch();
     auto state = services.status();
-    if (active && !seekGesture && (uint64_t)(int64_t)state["playGeneration"] == expectedGeneration &&
+    // While a seek or a new preview is preparing, the helper can still be reporting
+    // the previous stream. The requested timeline position wins until adoption.
+    const bool superseded = state.hasProperty("intentGeneration") &&
+                            (uint64_t)(int64_t)state["intentGeneration"] > expectedGeneration;
+    if (active && !seekGesture && !previewWaiting && !superseded && !(bool)state["pendingPlayback"] &&
+        (uint64_t)(int64_t)state["playGeneration"] == expectedGeneration &&
         state["id"].toString() == "design:" + document.id)
         document.playhead = (int64_t)state["sourceSample"];
+    if (ownsPlayback())
+        pausedFrame = -1;
     ++*previewSerial;
     stamp(Operation::preview);
-    if (active || previewWaiting || state["id"].toString().startsWith("design:"))
+    if (!superseded && (active || previewWaiting || state["id"].toString() == "design:" + document.id))
         services.stop();
     active = previewWaiting = seekGesture = seekWasPlaying = false;
     auditionContext.clear();
@@ -2092,6 +2252,7 @@ void DesignSession::seek(int64_t frame)
     }
     endAutomationWrite();
     endSquareTouch();
+    pausedFrame = -1;
     // An empty design has no last frame; clamp(x, 0, -1) would be undefined behaviour.
     document.playhead = std::clamp<int64_t>(
         frame, 0, std::max<int64_t>(0, mixDuration(document.activeMix(), document.sampleRate) - 1));
@@ -2177,6 +2338,8 @@ void DesignSession::timerCallback()
     pollArmedWrites(state);
     bool owned = state["id"].toString() == "design:" + document.id &&
                  (uint64_t)(int64_t)state["playGeneration"] == expectedGeneration;
+    if (active && !previewWaiting && (uint64_t)(int64_t)state["intentGeneration"] > expectedGeneration)
+        active = false;
     if (active && !previewWaiting && owned && !(bool)state["pendingPlayback"])
     {
         if (!seekGesture)

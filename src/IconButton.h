@@ -55,6 +55,10 @@ class IconButton : public juce::TextButton
         preferredIconSize = logicalSize;
         repaint();
     }
+    juce::String channelLetter() const
+    {
+        return kind == ActionIcon::mute ? "M" : kind == ActionIcon::solo ? "S" : "";
+    }
     void paintButton(juce::Graphics &g, bool over, bool down) override
     {
         auto bounds = getLocalBounds().toFloat().reduced(.5f);
@@ -81,6 +85,13 @@ class IconButton : public juce::TextButton
                                                       : icons::Tone::normal;
         if (down && isEnabled())
             g.addTransform(juce::AffineTransform::translation(0.f, 1.f));
+        if (kind == ActionIcon::mute || kind == ActionIcon::solo)
+        {
+            g.setColour(state.ink);
+            g.setFont(juce::FontOptions(14.f, juce::Font::bold));
+            g.drawText(channelLetter(), getLocalBounds(), juce::Justification::centred);
+            return;
+        }
         // Scale the original 24x24 viewBox, never the tight path bounds.
         icons::draw(g, renderedIcon(), {start, (getHeight() - size) * .5f, size, size}, tone);
         if (showLabel)

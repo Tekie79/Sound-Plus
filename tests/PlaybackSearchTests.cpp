@@ -296,6 +296,25 @@ struct PlaybackSearchTestAccess
         check((int64_t)v.audio.status()["startSample"] == 960 &&
                   (int64_t)v.audio.status()["endSample"] == 4800,
               "Repeat One retains the selected original range across wraps");
+        v.toggle();
+        const auto parked = v.parkedCandidateSeek;
+        v.timerCallback();
+        check(parked >= 960 && parked < 4800 && v.play.getButtonText().startsWith("Resume"),
+              "Library pause parks a sample within the loop");
+        v.toggle();
+        check(v.playingSpec.positionSample == parked && v.playingSpec.startSample == 960 &&
+                  v.playingSpec.endSample == 4800 && v.playingGeneration > generation,
+              "Resume retains the selected loop and requests the parked sample");
+        generation = v.playingGeneration;
+        until(
+            [&]
+            {
+                v.timerCallback();
+                auto s = v.audio.status();
+                return (bool)s["playing"] && (uint64_t)(int64_t)s["playGeneration"] == generation &&
+                       v.play.renderedIcon() == ActionIcon::pause;
+            },
+            "Library resumes the loop on the real helper");
         // Exercise the same read-only suggestion query during a real loop and an index rescan.
         auto queryFile = v.library.catalogFile();
         auto query = std::async(std::launch::async, [queryFile] {

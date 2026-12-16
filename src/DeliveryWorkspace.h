@@ -44,7 +44,6 @@ class DeliveryWorkspace final : public juce::Component, private juce::Timer
         status.setTitle("Export status");
         render.setPrimary();
         render.setIconSize(18);
-        preview.setTooltip("Play or stop the current design");
         addAndMakeVisible(comparison);
         comparison.setTitle("Saved export comparison");
         comparison.setFont(juce::FontOptions(14.f));
@@ -226,8 +225,12 @@ class DeliveryWorkspace final : public juce::Component, private juce::Timer
         render.setButtonText(d.activeTake.isEmpty() ? "Render Design" : "Render Take");
         render.setEnabled(ready && (d.activeTake.isNotEmpty() || !mix.layers.empty() || hasMidi(mix)));
         preview.setEnabled(!session.transitionPending() && (render.isEnabled() || session.ownsPlayback()));
-        preview.setIcon(session.ownsPlayback() ? ActionIcon::stop : ActionIcon::play);
-        preview.setButtonText(session.ownsPlayback() ? "Stop playback" : "Play design");
+        const bool stopOnly = d.activeTake.isNotEmpty() || session.inputBusy() || session.midiBusy();
+        preview.setIcon(session.ownsPlayback() ? (stopOnly ? ActionIcon::stop : ActionIcon::pause)
+                                               : ActionIcon::play);
+        preview.setButtonText(session.ownsPlayback() ? (stopOnly ? "Stop playback" : "Pause design")
+                              : session.isPaused()   ? "Resume design"
+                                                     : "Play design");
         selection.setEnabled(ready && d.activeTake.isEmpty() && session.selectedLayer() != nullptr);
         stems.setEnabled(ready && d.activeTake.isEmpty() && mix.trackSchema);
         cancel.setVisible(session.rendering);

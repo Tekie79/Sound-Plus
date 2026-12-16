@@ -4,6 +4,7 @@
 namespace sp
 {
 class MultitrackEditor final : public juce::Component,
+                               public juce::SettableTooltipClient,
                                public juce::FileDragAndDropTarget,
                                public juce::DragAndDropTarget
 {
@@ -11,6 +12,7 @@ class MultitrackEditor final : public juce::Component,
     using Peaks = std::function<std::shared_ptr<const WaveformData>(const Asset &)>;
     MultitrackEditor(DesignSession &, Peaks, juce::PropertiesFile &);
     ~MultitrackEditor() override;
+    StretchDrag stretch;
     TimelineViewport viewport;
     SnapSettings snapping;
     bool audibleScrub = false;

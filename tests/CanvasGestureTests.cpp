@@ -195,21 +195,15 @@ void runCanvasGestureTests(const juce::File &parent)
             auto marker = sp::fadeHandleBounds(g, in);
             auto centre = marker.getCentre();
             auto lowerEdge = centre.withY(marker.getBottom() - 1);
-            auto reference = sp::fadeHandleBounds(sp::clipGeometry(a, 0, viewport, 48000), in);
-            check(clipBounds.contains(marker) && marker.getY() == g.fadeInY && marker == reference &&
-                      sp::canvasHitTest(overlap, viewport, centre.x, centre.y, !in).target ==
-                          (in ? sp::CanvasTarget::fadeIn : sp::CanvasTarget::fadeOut) &&
-                      sp::canvasHitTest(overlap, viewport, lowerEdge.x, lowerEdge.y, !in).target ==
+            auto end = in ? g.fadeIn : g.fadeOut;
+            check(clipBounds.contains(marker) && marker.getY() == g.fadeInY && marker.getWidth() == 10 &&
+                      marker.getHeight() == 10 && marker.getX() <= end && end <= marker.getRight(),
+                  "Top-edge marker bounds follow the fade endpoint and stay inside the clip");
+            for (auto pos : {centre, lowerEdge})
+                check(sp::canvasHitTest(overlap, viewport, pos.x, pos.y, !in).target ==
                           (in ? sp::CanvasTarget::fadeIn : sp::CanvasTarget::fadeOut),
-                  "Square corner controls stay fixed as fades change and their full area remains reachable");
+                      "Each moving grip remains accessible including coincident endpoints with Shift");
         }
-        auto inCentre = sp::fadeHandleBounds(g, true).getCentre();
-        auto outCentre = sp::fadeHandleBounds(g, false).getCentre();
-        check(sp::canvasHitTest(overlap, viewport, inCentre.x, inCentre.y).target ==
-                      sp::CanvasTarget::fadeIn &&
-                  sp::canvasHitTest(overlap, viewport, outCentre.x, outCentre.y).target ==
-                      sp::CanvasTarget::fadeOut,
-              "Coincident curve endpoints retain distinct fixed IN and OUT corner controls");
     }
     for (float width : {280.f, 700.f, 2200.f})
     {
@@ -424,9 +418,8 @@ void runCanvasGestureTests(const juce::File &parent)
                   : layer.fadeOut == 38400 && layer.fadeIn == 48000) &&
                   session.selectedIds.contains(a.id),
               "Real pointer handlers independently edit both coincident fade handles");
-        check(sp::fadeHandleBounds(sp::clipGeometry(layer, 0, canvas.viewport, 48000), in).getCentre() ==
-                  from,
-              "Dragging a corner control moves the fade curve without moving its icon");
+        check(sp::fadeHandleBounds(sp::clipGeometry(layer, 0, canvas.viewport, 48000), in).getCentre() == to,
+              "Dragging either fade moves its icon by the same delta");
         session.undo();
         auto across = from + juce::Point<float>(in ? 200.f : -200.f, 0);
         canvas.mouseDown(pointer(canvas, from, from, chooseFade));
@@ -437,8 +430,8 @@ void runCanvasGestureTests(const juce::File &parent)
                 dragged.fadeInShape == sp::FadeShape::linear &&
                 dragged.fadeOutShape == sp::FadeShape::linear &&
                 sp::fadeHandleBounds(sp::clipGeometry(dragged, 0, canvas.viewport, 48000), in).getCentre() ==
-                    from,
-            "Crossing the opposite corner keeps IN/OUT direction and the other fade unchanged");
+                    from + juce::Point<float>(in ? 50.f : -50.f, 0),
+            "Crossing the opposite corner clamps the moving marker and keeps the other fade unchanged");
         canvas.cancelDrag();
         check(session.document.original.layers[0].fadeIn == 48000 &&
                   session.document.original.layers[0].fadeOut == 48000,
@@ -609,6 +602,20 @@ void runCanvasGestureTests(const juce::File &parent)
     start = {shape.left + 50, shape.top + 52};
     end = {start.x + 50, start.y};
     juce::ModifierKeys option(juce::ModifierKeys::altModifier);
+    {
+        const juce::Point<float> edge{shape.right, shape.centre};
+        auto compressed = edge.translated(-50, 0);
+        const auto queued = jobs.size();
+        canvas.mouseDown(pointer(canvas, edge, edge, option));
+        canvas.mouseDrag(pointer(canvas, compressed, edge, option));
+        check(canvas.stretch.frames == 48000 && jobs.size() == queued,
+              "Option edge previews a half-length stretch on the layer canvas");
+        canvas.cancelDrag();
+        canvas.mouseUp(pointer(canvas, compressed, edge, option));
+        check(jobs.size() == queued &&
+                  session.document.original.layers[0].region.endSample == a.region.endSample,
+              "Cancelled layer stretch leaves the source and queue untouched");
+    }
     canvas.mouseDown(pointer(canvas, start, start, option));
     canvas.mouseDrag(pointer(canvas, end, start, option));
     canvas.mouseUp(pointer(canvas, end, start, option));

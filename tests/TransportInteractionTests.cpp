@@ -6,6 +6,7 @@
 #include "Performance.h"
 #include "DesignLive.h"
 #include "DesignSession.h"
+#include "TrackModel.h"
 #include <future>
 #include <iostream>
 #include <map>
@@ -271,7 +272,68 @@ void runTransportInteractionTests(const juce::File &parent, const juce::File &ap
         entry->setProperty("taggedEditToCallbackMs", audio.status()["editLatencyMs"]);
         entry->setProperty("parameterValue", session.document.activeMix().layers[0].inserts.stock[1].parameters[2]);
         pendingEvidence = juce::var(entry);
+        session.play();
+        auto parked = session.document.playhead;
+        auto pausedGeneration = pendingGeneration;
+        audio.liveInsertRoot(directory.getChildFile("pause-live"));
+        check(session.isPaused() && parked >= 96000, "Native pause retains the adopted seek");
+        session.play();
+        drain();
+        until(
+            [&]
+            {
+                const auto s = audio.status();
+                session.poll();
+                return pendingGeneration > pausedGeneration &&
+                       (uint64_t)(int64_t)s["playGeneration"] == pendingGeneration && (bool)s["playing"] &&
+                       (int64_t)s["startSample"] == parked && session.document.playhead > parked;
+            },
+            "Native play after pause starts at the parked frame and advances");
         session.stop();
+        // Real mixed project with a score awaiting instrument assignment.
+        auto &mix = session.document.activeMix();
+        sp::enableTrackSchema(mix);
+        auto owner = sp::addTrack(mix, sp::TrackKind::midiInstrument);
+        auto midi = sp::createMidiClip(session.document, owner, 0);
+        sp::findMidiClip(mix, midi)->notes.emplace_back();
+        session.document.playhead = 0;
+        session.play();
+        drain();
+        until(
+            [&]
+            {
+                session.poll();
+                auto s = audio.status();
+                return (uint64_t)(int64_t)s["playGeneration"] == pendingGeneration && (bool)s["playing"] &&
+                       session.document.playhead > 0;
+            },
+            "A MIDI clip awaiting instrument assignment no longer blocks audio preview");
+        check(session.message.contains("Load a sample or instrument"),
+              "Preview identifies a silent unassigned MIDI track");
+        session.play();
+        const auto mixedFrame = session.document.playhead;
+        session.play();
+        drain();
+        until(
+            [&]
+            {
+                auto s = audio.status();
+                return (uint64_t)(int64_t)s["playGeneration"] == pendingGeneration && (bool)s["playing"] &&
+                       (int64_t)s["startSample"] == mixedFrame && (int64_t)s["sourceSample"] > mixedFrame;
+            },
+            "Mixed audio and unassigned score resume at the parked position");
+        session.stop();
+        audio.liveInsertRoot({});
+        bool refused = false;
+        try
+        {
+            sp::DesignGraph authoritative(session.document);
+        }
+        catch (const std::exception &error)
+        {
+            refused = juce::String(error.what()).contains("Choose an Instrument");
+        }
+        check(refused, "Unassigned notes still block authoritative output");
     }
     // Substantially longer timeline; seek cost is bounded by 250 ms live warmup,
     // not by the silent fifteen-minute prefix. Offline range rendering remains exact.

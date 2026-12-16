@@ -87,19 +87,22 @@ std::vector<float> resample(const std::vector<float> &x, double ratio) // output
 // Phase vocoder with identity phase locking (Laroche & Dolson): synthesis hop = analysis hop × factor.
 std::vector<float> stretchChannel(const std::vector<float> &x, double factor)
 {
-    constexpr int order = 12, n = 1 << order, analysisHop = n / 4;
-    const int synthesisHop = (int)std::lround(analysisHop * factor);
-    juce::dsp::FFT fft(order);
+    constexpr int n = 4096;
+    // Keep at least 50% overlap, even at 4x. Round absolute synthesis
+    // positions so fractional drag ratios never accumulate hop drift.
+    const int analysisHop = factor > 2 ? n / 8 : n / 4;
+    auto centre = [=](int f) { return (int64_t)std::llround(f * (double)analysisHop * factor); };
     std::vector<float> window(n);
     for (int i = 0; i < n; ++i)
         window[(size_t)i] = 0.5f - 0.5f * std::cos(2.0f * (float)pi * (float)i / (float)n);
     const int frames = std::max(1, (int)std::ceil((double)x.size() / analysisHop)) + 1;
-    std::vector<float> out((size_t)(frames * synthesisHop + n), 0.f), norm(out.size(), 0.f);
+    std::vector<float> out((size_t)(centre(frames - 1) + n), 0.f), norm(out.size(), 0.f);
     std::vector<float> previousPhase(n / 2 + 1, 0.f), outputPhase(n / 2 + 1, 0.f);
     std::vector<std::complex<float>> spectrum(n);
     for (int f = 0; f < frames; ++f)
     {
         const int64_t a = (int64_t)f * analysisHop - n / 2;
+        const auto synthesisHop = centre(f) - centre(f - 1);
         for (int i = 0; i < n; ++i)
         {
             const auto k = a + i;
@@ -120,7 +123,8 @@ std::vector<float> stretchChannel(const std::vector<float> &x, double factor)
             double delta = phase[(size_t)b] - previousPhase[(size_t)b] - expected;
             delta -= 2 * pi * std::round(delta / (2 * pi));
             const double trueFreq = (expected + delta) / analysisHop;
-            advanced[(size_t)b] = (float)(outputPhase[(size_t)b] + trueFreq * synthesisHop);
+            advanced[(size_t)b] =
+                (float)std::remainder(outputPhase[(size_t)b] + trueFreq * synthesisHop, 2 * pi);
         }
         std::vector<int> peakOf(n / 2 + 1, 0);
         int lastPeak = 0;
@@ -150,15 +154,16 @@ std::vector<float> stretchChannel(const std::vector<float> &x, double factor)
                 spectrum[(size_t)(n - b)] = std::conj(spectrum[(size_t)b]);
         }
         fftComplex(spectrum, true);
-        const auto s = (int64_t)f * synthesisHop;
+        const auto s = centre(f);
         for (int i = 0; i < n; ++i)
         {
             out[(size_t)(s + i)] += spectrum[(size_t)i].real() * window[(size_t)i];
             norm[(size_t)(s + i)] += window[(size_t)i] * window[(size_t)i];
         }
     }
-    const auto offset = (size_t)(n / 2) * (size_t)synthesisHop / (size_t)analysisHop;
-    const auto length = (size_t)std::llround((double)x.size() * factor);
+    // Frame zero is centred at n/2 in both windows, independent of stretch.
+    constexpr size_t offset = n / 2;
+    const auto length = std::max<size_t>(1, (size_t)std::llround((double)x.size() * factor));
     std::vector<float> y(length, 0.f);
     for (size_t i = 0; i < length && i + offset < out.size(); ++i)
         y[i] = norm[i + offset] > 1e-6f ? out[i + offset] / norm[i + offset] : 0.f;

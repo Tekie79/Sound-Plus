@@ -119,7 +119,7 @@ DesignerCanvas::DesignerCanvas(DesignSession &owner, Peaks provider, juce::Prope
     setWantsKeyboardFocus(true);
     setTitle("Layer canvas. Double-click a fade curve to add a point; drag to reshape; Option-click removes. "
              "Shift addresses OUT when handles or points overlap. Right-click for presets. Option-body slips "
-             "source. "
+             "source. Option-drag the right edge to stretch with pitch preserved. "
              "Control is fine; Command bypasses snapping.");
     restoredViewport = preferences.containsKey("timelineScale");
     viewport.startSeconds = preferences.getDoubleValue("timelineStart", 0);
@@ -432,19 +432,7 @@ void DesignerCanvas::paint(juce::Graphics &graphics)
                 }
                 auto markerInk = hover.target == target && hover.row == (int)row ? juce::Colours::white
                                                                                  : accent.withAlpha(.6f);
-                auto handle = fadeHandleBounds(shape, in);
-                // Two accent tones show the fade direction without a diagonal stroke.
-                auto edge = [&](float u, float v)
-                {
-                    return juce::Point<float>(handle.getX() + (in ? u : 1 - u) * handle.getWidth(),
-                                              handle.getY() + v * handle.getHeight());
-                };
-                graphics.setColour(markerInk.withMultipliedAlpha(.25f));
-                graphics.fillRect(handle);
-                juce::Path fullLevel;
-                fullLevel.addTriangle(edge(0, 1), edge(1, 0), edge(1, 1));
-                graphics.setColour(markerInk);
-                graphics.fillPath(fullLevel);
+                drawFadeHandle(graphics, shape, in, markerInk);
             }
             juce::Path sync;
             sync.addTriangle(shape.sync - 5, shape.top + shape.height - 5, shape.sync + 5,
@@ -514,7 +502,13 @@ void DesignerCanvas::paint(juce::Graphics &graphics)
         graphics.setColour(ui::accent);
         graphics.fillRect(4, (int)viewport.rowTop(insertion) - 1, getWidth() - 8, 2);
     }
-    if (feedback.isNotEmpty())
+    if (pointerDown && stretch.frames > 0 && hit.row >= 0)
+    {
+        const auto &l = original.activeMix().layers[(size_t)hit.row];
+        stretch.paint(graphics, clipGeometry(l, hit.row, viewport, original.sampleRate), viewport, l,
+                      original.sampleRate);
+    }
+    else if (feedback.isNotEmpty())
     {
         auto bounds = juce::Rectangle<int>(
             std::clamp((int)pointer.x + 12, 8, std::max(8, getWidth() - 250)),
@@ -577,6 +571,7 @@ void DesignerCanvas::mouseDown(const juce::MouseEvent &event)
     captured = viewport;
     pointerDown = true;
     moved = false;
+    stretch.begin(hit.target == CanvasTarget::trimOut && event.mods.isAltDown() && !event.mods.isShiftDown());
     slip = event.mods.isAltDown() && hit.target == CanvasTarget::body;
     if ((hit.target == CanvasTarget::fadeInPoint || hit.target == CanvasTarget::fadeOutPoint) &&
         event.mods.isAltDown())
@@ -692,6 +687,12 @@ void DesignerCanvas::applyDrag()
             before.placement + (hit.target == CanvasTarget::trimOut ? layerDuration(before, rate) : 0);
         delta = snapFrame(boundary + delta, original, selection, viewport, snap) - boundary;
     }
+    if (stretch.active())
+    {
+        stretch.update(before, rate, delta);
+        repaint();
+        return;
+    }
     session.edit("Canvas gesture",
                  [&](auto &document)
                  {
@@ -757,6 +758,9 @@ void DesignerCanvas::mouseUp(const juce::MouseEvent &)
     else if (hit.target != CanvasTarget::rowResize)
         session.endGesture();
     pointerDown = false;
+    if (stretch.frames > 0 && hit.row >= 0)
+        session.stretchClip(original.activeMix().layers[(size_t)hit.row], stretch.frames);
+    stretch.begin(false);
     insertion = -1;
     updateHover(pointer);
     saveViewport();
@@ -779,6 +783,7 @@ void DesignerCanvas::cancelDrag()
     }
     else
         session.cancelGesture();
+    stretch.begin(false);
     clipSelection = originalClipSelection;
     pointerDown = false;
     insertion = -1;
@@ -843,6 +848,8 @@ void DesignerCanvas::updateHover(juce::Point<float> point)
                            fadeShapeName(hover.target == CanvasTarget::fadeIn ? layer.fadeInShape
                                                                               : layer.fadeOutShape) +
                            " / right-click: shape";
+            else if (hover.target == CanvasTarget::trimOut)
+                feedback = "Trim  /  Option-drag to stretch";
             else if (hover.target == CanvasTarget::gain)
                 feedback = juce::String(layer.gainDb, 2) + " dB; double-click resets";
             else if (hover.target == CanvasTarget::fadeInPoint || hover.target == CanvasTarget::fadeOutPoint)

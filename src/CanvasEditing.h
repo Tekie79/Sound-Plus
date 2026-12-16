@@ -53,8 +53,26 @@ struct CanvasClipGeometry
     float height = 78, clipTop = 0, clipBottom = 0, centre = 0, amplitude = 0;
     float fadeInY = 0, fadeOutY = 0;
 };
+// The drag is visual only. Rendering starts once, on release.
+struct StretchDrag
+{
+    int64_t frames = -1;
+    void begin(bool enabled)
+    {
+        frames = enabled ? 0 : -1;
+    }
+    bool active() const
+    {
+        return frames >= 0;
+    }
+    void update(const DesignLayer &, double rate, int64_t delta);
+    void paint(juce::Graphics &, const CanvasClipGeometry &, const TimelineViewport &, const DesignLayer &,
+               double rate) const;
+};
 CanvasClipGeometry clipGeometry(const DesignLayer &, int row, const TimelineViewport &, double rate);
 juce::Rectangle<float> fadeHandleBounds(const CanvasClipGeometry &, bool in);
+void drawFadeHandle(juce::Graphics &, const CanvasClipGeometry &, bool in, juce::Colour ink);
+CanvasTarget fadeHandleAt(const CanvasClipGeometry &, juce::Point<float>, bool preferOut);
 CanvasHit canvasHitTest(const DesignDocument &, const TimelineViewport &, float x, float y,
                         bool preferOut = false);
 juce::Point<float> fadePointPosition(const DesignLayer &, int row, bool in, int point,

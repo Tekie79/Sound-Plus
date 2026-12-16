@@ -253,6 +253,56 @@ void runDesignToolSafetyTests(const juce::File &root)
     bad.replaceWithText("not audio");
     auto layers = [](DesignSession &s) { return s.document.activeMix().layers.size(); };
     auto sourceMuted = [](DesignSession &s, const Fixture &f) { return findClip(s.document.activeMix(), f.clip)->mute; };
+    // Dragging a trimmed, reversed clip with linked rate stretches only its audible range.
+    {
+        Harness h;
+        DesignSession s(root.getChildFile("library.sqlite"), h.services());
+        auto f = design(source);
+        s.document = f.document;
+        auto folder = root.getChildFile("edge-" + juce::Uuid().toString());
+        s.document.outputFolder = folder.getFullPathName();
+        auto &layer = s.document.activeMix().layers.front();
+        layer.region.startSample = 6000;
+        layer.region.endSample = 42000;
+        layer.sync = 18000;
+        layer.reverse = true;
+        layer.rate = 1.5;
+        layer.gainDb = -6;
+        auto original = layer;
+        auto originalBytes = source.getSize();
+        s.stretchClip(original, 36000);
+        h.drain();
+        auto placed = *findClip(s.document.activeMix(), f.clip);
+        auto rendered = juce::File(placed.source.path);
+        check(placed.source.samples == 54000 && layerDuration(placed, 48000) == 36000 &&
+                  placed.sync == 18000 && placed.placement == original.placement && placed.reverse &&
+                  placed.gainDb == -6 && placed.rate == 1.5 && placed.trackId == f.track,
+              "Trim, reverse, gain, speed, sync and track survive a pitch-preserving edge edit");
+        check(rendered != source && rendered.existsAsFile() &&
+                  rendered.withFileExtension("json").existsAsFile() && source.getSize() == originalBytes &&
+                  inspectDesignSource(source).modified == original.source.modified,
+              "Stretch writes derived audio and provenance without changing the original");
+        auto reopened = designFromJson(designToJson(s.document));
+        check(findClip(reopened.activeMix(), f.clip)->source.path == placed.source.path,
+              "Stretched clip identity survives a design round trip");
+        s.undo();
+        check(findClip(s.document.activeMix(), f.clip)->source.id == original.source.id,
+              "Stretch Undo restores the original identity");
+        s.redo();
+        check(findClip(s.document.activeMix(), f.clip)->source.id == placed.source.id,
+              "Stretch Redo reuses the completed artifact");
+        s.stretchClip(placed, 27000);
+        s.edit("Move during render", [&](auto &d) { findClip(d.activeMix(), f.clip)->placement += 1200; });
+        h.drain();
+        check(findClip(s.document.activeMix(), f.clip)->source.id == placed.source.id &&
+                  folder.getChildFile("Design Tools")
+                          .findChildFiles(juce::File::findFiles, false, "*.wav")
+                          .size() == 1 &&
+                  folder.getChildFile("Design Tools")
+                          .findChildFiles(juce::File::findFiles, false, "*.json")
+                          .size() == 1,
+              "Stale stretch cannot overwrite a later edit or leave an orphan render");
+    }
     // Accepted: one edit inserts and mutes; one undo restores; one redo reapplies.
     {
         Harness h;

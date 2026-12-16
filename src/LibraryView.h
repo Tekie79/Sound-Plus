@@ -378,6 +378,7 @@ class LibraryView final : public juce::Component,
     int64_t regionStart = 0, regionEnd = 0, rangeRevision = -1, rangeSamples = 0;
     uint64_t rangeRequest = 0;
     juce::String rangeAssetId;
+    std::optional<SampleSpan> parkedRange;
     int64_t parkedCandidateSeek = -1, parkedReferenceSeek = -1;
     std::unique_ptr<juce::FileChooser> modelChooser;
     std::unique_ptr<juce::FileChooser> referenceChooser;

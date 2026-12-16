@@ -211,7 +211,17 @@ PluginProcessPanel::PluginProcessPanel(PluginInput input, juce::File workspace, 
                       (uint64_t)(juce::int64)state["intentGeneration"] == auditionGeneration &&
                       ((bool)state["playing"] || (bool)state["pendingPlayback"] || (bool)state["preparing"]);
         if (active)
-            stopAudition();
+        {
+            const auto frame =
+                (bool)state["pendingPlayback"] ? auditionStart : (int64_t)state["sourceSample"];
+            if (audio.stopIfOwned(auditionId, auditionGeneration))
+            {
+                auditionPause = frame;
+                auditionGeneration = 0;
+                auditionState = "Paused";
+                updateAudition();
+            }
+        }
         else
             audition(processedPlaying && session.ready());
     };
@@ -548,7 +558,7 @@ void PluginProcessPanel::refresh()
             inputSummary.setText(selected.scope + ": " + selected.source.name + " | Prepare input",
                                  juce::dontSendNotification);
     }
-    if (auditionGeneration &&
+    if ((auditionGeneration || auditionPause >= 0) &&
         (auditionBinding != bindingKey ||
          auditionHash != (processedPlaying ? session.result : session.input)["sha256"].toString() ||
          !session.contextValid()))
@@ -616,6 +626,14 @@ void PluginProcessPanel::audition(bool processed)
     region.revision = asset.revision;
     region.auditionPair = -2;
     region.sourceLayoutOverride = asset.detectedChannels.id;
+    // A/B changes still start at zero. Only resume the same verified artifact.
+    auditionStart = processed == processedPlaying && auditionBinding == bindingKey &&
+                            auditionHash == v["sha256"].toString() && auditionPause >= 0 &&
+                            auditionPause < asset.samples
+                        ? auditionPause
+                        : 0;
+    region.positionSample = auditionStart;
+    auditionPause = -1;
     auditionId = "plugin-process:" + juce::Uuid().toString();
     auditionHash = v["sha256"].toString();
     auditionBinding = bindingKey;
@@ -627,8 +645,9 @@ void PluginProcessPanel::audition(bool processed)
 }
 void PluginProcessPanel::stopAudition()
 {
-    if (audio.stopIfOwned(auditionId, auditionGeneration))
+    if (audio.stopIfOwned(auditionId, auditionGeneration) || auditionPause >= 0)
         auditionState = "Stopped";
+    auditionPause = -1;
     auditionGeneration = 0;
     auditionWasActive = false;
     updateAudition();
@@ -659,9 +678,10 @@ void PluginProcessPanel::updateAudition()
         auditionGeneration = 0;
     }
     auditionWasActive = active;
-    transport.setIcon(active ? ActionIcon::stop : ActionIcon::play);
-    transport.setButtonText(active
-                                ? "Stop audition (Space)"
+    transport.setIcon(active ? ActionIcon::pause : ActionIcon::play);
+    transport.setButtonText(active ? "Pause audition (Space)"
+                            : auditionPause >= 0
+                                ? "Resume audition (Space)"
                                 : (processedPlaying && session.ready() ? "Play processed audition (Space)"
                                                                        : "Play original audition (Space)"));
     transport.setEnabled(!audio.captureBusy() && (active || (!session.busy && session.contextValid() &&

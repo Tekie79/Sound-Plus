@@ -456,7 +456,7 @@ DesignerView::DesignerView(const juce::File &catalog, AudioClient &client, juce:
     down.onClick = [reorder] { reorder(1); };
     play.setPrimary();
     play.onClick = [this] { session.play(); };
-    play.setTooltip("Play / Stop (Space). Live seeks reset effect history with 250 ms of pre-roll. Use "
+    play.setTooltip("Play / Pause (Space). Live seeks reset effect history with 250 ms of pre-roll. Use "
                     "Accurate audition to judge long tails.");
     accurate.onClick = [this] { session.playAccurate(); };
     for (auto *button : {&start, &end, &previousMarker, &nextMarker, &addMarker, &stopButton})
@@ -1463,14 +1463,20 @@ void DesignerView::timerCallback()
     }
     bool owned = state["id"].toString() == "design:" + session.document.id;
     bool playing = session.ownsPlayback();
-    play.setIcon(playing || session.inputBusy() || session.midiBusy() ? ActionIcon::stop : ActionIcon::play);
+    const bool recording = session.inputBusy() || session.midiBusy() || session.takeBusy();
+    play.setIcon(recording || (playing && session.document.activeTake.isNotEmpty()) ? ActionIcon::stop
+                 : playing                                                          ? ActionIcon::pause
+                                                                                    : ActionIcon::play);
     play.setButtonText(
         session.midiBusy()    ? "Stop MIDI recording"
         : session.inputBusy() ? "Stop audio recording"
+        : session.takeBusy()  ? "Stop take recording"
         : session.document.activeTake.isNotEmpty()
             ? (playing ? "Stop take audition" : "Audition take: " + selectedTake(session.document)->name)
-            : (playing ? "Stop design" : "Play design"));
-    play.setTooltip(playing ? "Stop playback" : "Play design (Space)");
+            : (playing              ? "Pause design"
+               : session.isPaused() ? "Resume design"
+                                    : "Play design"));
+    play.setTooltip(play.getButtonText() + " (Space)");
     play.setEnabled(session.inputBusy() || session.midiBusy() ||
                     ((!session.performanceMix().layers.empty() || hasMidi(session.performanceMix())) &&
                      (!selectedTake(session.document) || selectedTake(session.document)->complete)));

@@ -897,6 +897,24 @@ void runDesignSessionTests(const juce::File &parent)
         check(session.document.playhead == 96000, "Stop immediately seek ignores old active status");
         session.play();
         h.drain();
+        h.state.getDynamicObject()->setProperty("sourceSample", 123456);
+        session.play();
+        check(session.isPaused() && session.document.playhead == 123456, "Pause parks the active generation");
+        session.play();
+        session.play();
+        h.drain();
+        check(session.isPaused() && session.document.playhead == 123456,
+              "Quick pause cancels a queued resume");
+        session.play();
+        h.drain();
+        check(h.lastPlay == 123456, "Resume starts at the exact parked sample");
+        session.seek(96000);
+        session.play();
+        h.drain();
+        check(session.isPaused() && session.document.playhead == 96000, "Pending seek wins over stale audio");
+        session.play();
+        h.drain();
+        check(h.lastPlay == 96000, "Paused seek resumes the requested frame");
         auto generation = h.generation;
         h.state.getDynamicObject()->setProperty("playGeneration", (juce::int64)generation - 1);
         h.state.getDynamicObject()->setProperty("sourceSample", 450000);

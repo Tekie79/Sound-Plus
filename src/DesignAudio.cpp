@@ -978,7 +978,7 @@ struct DesignGraph::Impl
                         node->inputDependencies = node->inputLatency;
                     }
                 }
-                else if (!node->midi.empty())
+                else if (!node->midi.empty() && !(document.previewUnassignedMidi && !t.instrument && !fixed))
                     throw std::runtime_error("Choose an Instrument for MIDI Track: " + t.name.toStdString());
             }
             node->audible = trackAudible(mix, t.id);

@@ -58,6 +58,7 @@ class PluginProcessPanel final : public juce::Component, private juce::Timer, pr
                                                     outputWaveState = "Render Preview";
     juce::String auditionId, auditionHash, auditionBinding, auditionState = "Audition idle";
     uint64_t auditionGeneration = 0;
+    int64_t auditionPause = -1, auditionStart = 0;
     juce::Label auditionFeedback;
     Asset inputAsset, outputAsset;
     std::shared_ptr<const PeakColumns> inputPeaks, outputPeaks;

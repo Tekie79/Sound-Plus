@@ -195,6 +195,7 @@ class DesignSession final : public juce::Component, private juce::Timer
     void placeToolRender(const juce::File &, const ToolPlacement &,
                          std::function<void(bool, const juce::String &)> done);
     juce::String toolPlacementProblem(const ToolPlacement &) const;
+    void stretchClip(const DesignLayer &original, int64_t timelineFrames);
     void replaceSource(const juce::String &layer, const juce::File &);
     void addPoolSource(const juce::String &layer, const Asset &, int64_t first, int64_t last,
                        bool external = false);
@@ -224,6 +225,11 @@ class DesignSession final : public juce::Component, private juce::Timer
     void navigateMarker(int direction);
     void stop();
     bool ownsPlayback() const;
+    bool isPaused() const
+    {
+        return !ownsPlayback() && document.activeTake.isEmpty() && pausedDesign == document.id &&
+               pausedFrame >= 0 && pausedFrame == document.playhead;
+    }
     std::optional<int64_t> automationFrame() const;
     enum class WriteMode
     {
@@ -372,6 +378,8 @@ class DesignSession final : public juce::Component, private juce::Timer
     void addPoolEntries(const juce::String &, std::function<std::vector<SourcePoolEntry>()>);
     void generatePoolVariations(uint64_t);
     bool replacing = false, active = false, previewWaiting = false, autoPending = false;
+    juce::String pausedDesign;
+    int64_t pausedFrame = -1;
     bool seekGesture = false, seekWasPlaying = false, audibleSeek = false;
     uint64_t expectedGeneration = 0;
     struct LearningSource

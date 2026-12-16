@@ -156,6 +156,17 @@ void runDesignToolsTests()
         const double f = dominant(longer, 0, (int)rate, 65536);
         std::cout << "stretch x2: " << longer.getNumSamples() / rate << " s at " << f << " Hz\n";
         check(std::abs(longer.getNumSamples() - 2 * tone.getNumSamples()) <= 1 && near(f, 440, 0.005), "Stretch ×2 keeps 440 Hz");
+        for (double factor : {.25, 1.3173, 4.})
+        {
+            auto stretched = timeStretch(tone, rate, factor);
+            auto frames = stretched.getNumSamples();
+            check(frames == std::llround(tone.getNumSamples() * factor) &&
+                      near(dominant(stretched, 0, frames / 2 - 8192, 16384), 440, .01),
+                  "Edge and fractional ratios preserve length and pitch");
+            check(stretched.getRMSLevel(0, frames - 1024, 1024) > .01f &&
+                      stretched.getMagnitude(0, frames) < 2.f,
+                  "Stretch keeps the final window audible without extreme overlap peaks");
+        }
         auto up = pitchShift(tone, rate, 12);
         const double g = dominant(up, 0, (int)(0.5 * rate), 32768);
         std::cout << "pitch +12: " << g << " Hz\n";

@@ -80,7 +80,7 @@ void DesignerView::refreshTakes()
     play.setTooltip(
         takeContextActive
             ? "Audition / Stop (Space). Replay this take from frame zero with complete effect history."
-            : "Play / Stop (Space). Live seeks reset effect history with 250 ms of pre-roll. Use Accurate "
+            : "Play / Pause (Space). Live seeks reset effect history with 250 ms of pre-roll. Use Accurate "
               "audition to judge long tails.");
     accurate.setButtonText(takeContextActive ? "Audition take from frame zero"
                                              : "Accurate audition from playhead");

@@ -2071,12 +2071,23 @@ void runPluginProcessingTests(const juce::File &base, const juce::File &app, con
             pump(5);
         transportPanel.updateAudition();
         require((bool)audio.status()["playing"] &&
-                    transportPanel.transport.renderedIcon() == ActionIcon::stop,
-                "R23 pointer Play starts long actual audition and shows Stop");
+                    transportPanel.transport.renderedIcon() == ActionIcon::pause,
+                "R23 pointer Play starts long actual audition and shows Pause");
+        pump(120);
+        const auto lastFrame = (int64_t)audio.status()["sourceSample"];
         require(transportPanel.keyPressed(KeyPress(KeyPress::spaceKey)),
                 "R23 Space reaches panel transport handler");
         require(!(bool)audio.status()["playing"] && transportPanel.session.ready(),
-                "R23 Space Stop is immediate and retains editor/pass");
+                "Space pauses immediately and retains editor/pass");
+        require(lastFrame > 0 && transportPanel.transport.getButtonText().startsWith("Resume"),
+                "Plugin audition offers resume after audio advances");
+        click(transportPanel.transport);
+        playingDeadline = Time::getMillisecondCounter() + 3000;
+        while (!(bool)audio.status()["playing"] && Time::getMillisecondCounter() < playingDeadline)
+            pump(5);
+        require((bool)audio.status()["playing"] && (int64_t)audio.status()["startSample"] >= lastFrame,
+                "Plugin audition resumes from the parked artifact sample");
+        transportPanel.stopAudition();
         click(transportPanel.transport);
         transportPanel.stopAudition();
         require(!(bool)audio.status()["pendingPlayback"], "R23 Stop cancels pending-start intent");

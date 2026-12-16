@@ -1,9 +1,45 @@
 #include "CanvasEditing.h"
+#include "Theme.h"
 #include "PerformanceState.h"
 #include <cmath>
 #include <limits>
 namespace sp
 {
+void StretchDrag::update(const DesignLayer &clip, double rate, int64_t delta)
+{
+    auto original = layerDuration(clip, rate);
+    auto limit = std::min<int64_t>(original * 4, (int64_t)(rate * 3600) - clip.placement);
+    frames = std::clamp<int64_t>(original + delta, (original + 3) / 4, limit);
+}
+
+void StretchDrag::paint(juce::Graphics &g, const CanvasClipGeometry &c, const TimelineViewport &v,
+                        const DesignLayer &clip, double rate) const
+{
+    if (frames <= 0 || v.width <= v.header)
+        return;
+    juce::Graphics::ScopedSaveState scoped(g);
+    g.reduceClipRegion((int)v.header, 24, (int)(v.width - v.header), (int)c.clipBottom);
+    const float edge = v.x(clip.placement + frames, rate);
+    const auto area = juce::Rectangle<float>(c.left, c.clipTop, edge - c.left, c.clipBottom - c.clipTop);
+    g.setColour(ui::accent.withAlpha(.15f));
+    g.fillRoundedRectangle(area, 3);
+    g.setColour(ui::accent);
+    g.drawRoundedRectangle(area, 3, 1.5f);
+    g.drawLine(edge, c.clipTop, edge, c.clipBottom, 3);
+    const auto width = std::min(188.f, v.width - v.header);
+    auto bubble = juce::Rectangle<float>(
+        std::clamp(edge - width, v.header, std::max(v.header, v.width - width)), c.centre - 12, width, 24);
+    g.setColour(ui::raised);
+    g.fillRoundedRectangle(bubble, 5);
+    g.setColour(ui::accent);
+    g.drawRoundedRectangle(bubble.reduced(.5f), 5, 1);
+    g.setColour(ui::text);
+    g.setFont(juce::FontOptions(12.f, juce::Font::bold));
+    g.drawText("Stretch   " + juce::String(frames / rate, 3) + " s    " +
+                   juce::String(100. * frames / layerDuration(clip, rate), 1) + "%",
+               bubble, juce::Justification::centred);
+}
+
 float TimelineViewport::rowHeight(int row) const
 {
     return row >= 0 && row < (int)rowHeights.size() ? rowHeights[(size_t)row] : 78.f;
@@ -80,12 +116,34 @@ CanvasClipGeometry clipGeometry(const DesignLayer &layer, int row, const Timelin
 }
 juce::Rectangle<float> fadeHandleBounds(const CanvasClipGeometry &clip, bool in)
 {
-    constexpr float markerWidth = 10.f, markerHeight = 10.f;
-    float clipWidth = std::max(2.f, clip.right - clip.left);
-    float inset = std::min(.75f, clipWidth * .2f);
-    float width = std::min(markerWidth, clipWidth - 2 * inset);
-    return {in ? clip.left + inset : clip.left + clipWidth - inset - width, clip.fadeInY, width,
-            markerHeight};
+    // The top vertex is always the curve endpoint. Slide the base inward
+    // near a clip edge, keeping the two grips on opposite sides when they meet.
+    const float width = std::min(10.f, std::max(2.f, clip.right - clip.left));
+    const float end = in ? clip.fadeIn : clip.fadeOut;
+    const float x = in ? end - std::min(width, (end - clip.left) * .5f)
+                       : end + std::min(width, (clip.right - end) * .5f) - width;
+    return {std::clamp(x, clip.left, std::max(clip.left, clip.right - width)),
+            in ? clip.fadeInY : clip.fadeOutY, width, 10.f};
+}
+void drawFadeHandle(juce::Graphics &g, const CanvasClipGeometry &clip, bool in, juce::Colour ink)
+{
+    const auto bounds = fadeHandleBounds(clip, in);
+    g.setColour(ink.withMultipliedAlpha(.25f));
+    g.fillRect(bounds);
+    juce::Path triangle;
+    triangle.addTriangle(bounds.getBottomLeft(), {in ? clip.fadeIn : clip.fadeOut, bounds.getY()},
+                         bounds.getBottomRight());
+    g.setColour(ink);
+    g.fillPath(triangle);
+}
+CanvasTarget fadeHandleAt(const CanvasClipGeometry &clip, juce::Point<float> p, bool preferOut)
+{
+    const auto in = fadeHandleBounds(clip, true), out = fadeHandleBounds(clip, false);
+    const bool hitIn = in.expanded(3).contains(p), hitOut = out.expanded(3).contains(p);
+    if (hitOut &&
+        (!hitIn || preferOut || out.getCentre().getDistanceFrom(p) < in.getCentre().getDistanceFrom(p)))
+        return CanvasTarget::fadeOut;
+    return hitIn ? CanvasTarget::fadeIn : CanvasTarget::none;
 }
 CanvasHit canvasHitTest(const DesignDocument &document, const TimelineViewport &view, float x, float y,
                         bool preferOut)
@@ -134,14 +192,9 @@ CanvasHit canvasHitTest(const DesignDocument &document, const TimelineViewport &
     if (pointHit.point >= 0 && nearestPoint < gripDistance)
         return pointHit;
     bool inside = x >= clip.left && x <= clip.right;
-    // Only the fixed corner controls adjust fade duration; curve endpoints can move independently.
-    bool in = inHandle.expanded(3).contains(x, y), out = outHandle.expanded(3).contains(x, y);
-    if (in || out)
-        return {in && (!out || (!preferOut && inHandle.getCentre().getDistanceFrom({x, y}) <=
-                                                  outHandle.getCentre().getDistanceFrom({x, y})))
-                    ? CanvasTarget::fadeIn
-                    : CanvasTarget::fadeOut,
-                row};
+    auto fade = fadeHandleAt(clip, {x, y}, preferOut);
+    if (fade != CanvasTarget::none)
+        return {fade, row};
     if (y >= clip.clipTop + 13 && y <= clip.clipBottom - 6)
     {
         bool left = std::abs(x - clip.left) <= 6, right = std::abs(x - clip.right) <= 6;

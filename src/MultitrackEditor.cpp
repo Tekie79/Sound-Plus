@@ -273,7 +273,8 @@ MultitrackEditor::MultitrackEditor(DesignSession &s, Peaks p, juce::PropertiesFi
     : session(s), peaks(std::move(p)), preferences(prefs)
 {
     setWantsKeyboardFocus(true);
-    setTitle("Multitrack Edit timeline");
+    setTitle("Multitrack Edit timeline. Option-drag the right edge of an audio clip to stretch with pitch "
+             "preserved.");
     height = std::clamp(prefs.getDoubleValue("trackRowHeight", 86), 86.0, 200.0);
     viewport.pixelsPerSecond = preferences.getDoubleValue("trackTimelineScale", 100);
     viewport.startSeconds = preferences.getDoubleValue("trackTimelineStart", 0);
@@ -589,27 +590,18 @@ void MultitrackEditor::paint(juce::Graphics &g)
             for (bool in : {true, false})
             {
                 auto path = fadePath(l, c, in, rate);
-                g.setColour(ui::fadeInAccent.withAlpha(selected ? .95f : .7f));
+                const auto accent = in ? ui::fadeInAccent : ui::fadeOutAccent;
+                g.setColour(accent.withAlpha(selected ? .95f : .7f));
                 g.strokePath(path, juce::PathStrokeType(1.4f));
-                auto r = fadeHandleBounds(c, in);
-                g.setColour(ui::fadeInAccent.withAlpha(.15f));
-                g.fillRect(r);
-                juce::Path triangle;
-                if (in)
-                    triangle.addTriangle(r.getBottomLeft(), r.getTopRight(), r.getBottomRight());
-                else
-                    triangle.addTriangle(r.getTopLeft(), r.getBottomLeft(), r.getBottomRight());
-                g.setColour(ui::fadeInAccent.withAlpha(.6f));
-                g.fillPath(triangle);
+                drawFadeHandle(g, c, in, accent.withAlpha(.6f));
+                g.setColour(accent.withAlpha(.85f));
                 auto &points = in ? l.fadeInPoints : l.fadeOutPoints;
                 for (auto &p : points)
                 {
-                    auto n = in ? l.fadeIn : l.fadeOut;
                     float x = in ? c.left + (c.fadeIn - c.left) * (float)p.x
                                  : c.fadeOut + (c.right - c.fadeOut) * (float)p.x;
                     float y = c.clipBottom - 1 - (float)p.y * (c.clipBottom - 1 - c.fadeInY);
                     g.fillEllipse(x - 2, y - 2, 4, 4);
-                    juce::ignoreUnused(n);
                 }
             }
             if (selected)
@@ -653,6 +645,9 @@ void MultitrackEditor::paint(juce::Graphics &g)
         g.addTransform(juce::AffineTransform::translation(0.f, -11.f));
         paintCueRuler(g, bounds, viewport, rate, session, getHeight() + 11);
     }
+    if (active && stretch.frames > 0)
+        if (auto *l = findClip(original.activeMix(), clipId))
+            stretch.paint(g, geometry(*l, l->trackId), viewport, *l, original.sampleRate);
     float px = viewport.x(d.playhead, rate);
     if (px >= left)
     {
@@ -1178,6 +1173,7 @@ void MultitrackEditor::mouseDown(const juce::MouseEvent &e)
     anchor = e.position;
     ownerAtDown = rowAt(e.y);
     clipId.clear();
+    stretch.begin(false);
     midiDrag = false;
     hit = CanvasTarget::none;
     fadePoint = -1;
@@ -1266,13 +1262,11 @@ void MultitrackEditor::mouseDown(const juce::MouseEvent &e)
                  .contains(e.position))
             continue;
         clipId = it->id;
-        session.selectLayer(clipId, e.mods.isShiftDown());
+        auto fade = fadeHandleAt(c, e.position, e.mods.isShiftDown());
+        session.selectLayer(clipId, fade == CanvasTarget::none && e.mods.isShiftDown());
         hit = CanvasTarget::body;
-        if (fadeHandleBounds(c, true).expanded(3).contains(e.position) &&
-            !(e.mods.isShiftDown() && fadeHandleBounds(c, false).expanded(3).contains(e.position)))
-            hit = CanvasTarget::fadeIn;
-        else if (fadeHandleBounds(c, false).expanded(3).contains(e.position))
-            hit = CanvasTarget::fadeOut;
+        if (fade != CanvasTarget::none)
+            hit = fade;
         else if (std::abs(e.x - c.left) < 5)
             hit = CanvasTarget::trimIn;
         else if (std::abs(e.x - c.right) < 5)
@@ -1357,8 +1351,9 @@ void MultitrackEditor::mouseDown(const juce::MouseEvent &e)
             }
             return;
         }
-        copied = e.mods.isAltDown() && !e.mods.isShiftDown();
-        slip = e.mods.isAltDown() && e.mods.isShiftDown();
+        stretch.begin(hit == CanvasTarget::trimOut && e.mods.isAltDown() && !e.mods.isShiftDown());
+        copied = hit == CanvasTarget::body && e.mods.isAltDown() && !e.mods.isShiftDown();
+        slip = hit == CanvasTarget::body && e.mods.isAltDown() && e.mods.isShiftDown();
         original = session.document;
         active = true;
         session.beginGesture();
@@ -1452,10 +1447,22 @@ void MultitrackEditor::mouseDrag(const juce::MouseEvent &e)
     auto *before = findClip(original.activeMix(), clipId);
     if (!before)
         return;
-    int64_t delta = viewport.delta(e.x - anchor.x, session.document.sampleRate);
-    if (!e.mods.isCommandDown() && snapping.enabled)
-        delta = snapFrame(before->placement + delta, original, session.selectedIds, viewport, snapping) -
-                before->placement;
+    int64_t delta = viewport.delta(e.position.x - anchor.x, original.sampleRate);
+    if (!e.mods.isCommandDown() && snapping.enabled &&
+        (hit == CanvasTarget::trimIn || hit == CanvasTarget::trimOut || (hit == CanvasTarget::body && !slip)))
+    {
+        auto edge = before->placement +
+                    (hit == CanvasTarget::trimOut ? layerDuration(*before, original.sampleRate) : 0);
+        delta = snapFrame(edge + delta, original, session.selectedIds, viewport, snapping) - edge;
+    }
+    if (stretch.active())
+    {
+        if (std::abs(e.position.x - anchor.x) < 2)
+            delta = 0;
+        stretch.update(*before, original.sampleRate, delta);
+        repaint();
+        return;
+    }
     auto destination = rowAt(e.y);
     auto *track = findTrack(session.document.activeMix(), destination);
     if (!track || track->kind != TrackKind::audio)
@@ -1551,18 +1558,34 @@ void MultitrackEditor::mouseUp(const juce::MouseEvent &e)
                          });
     }
     session.endGesture();
+    if (stretch.frames > 0)
+    {
+        if (auto *l = findClip(original.activeMix(), clipId))
+            session.stretchClip(*l, stretch.frames);
+        repaint();
+    }
 }
 void MultitrackEditor::mouseMove(const juce::MouseEvent &e)
 {
+    setTooltip({});
     setMouseCursor(juce::MouseCursor::NormalCursor);
     for (auto &l : session.document.activeMix().layers)
         if (l.trackId == rowAt(e.y))
         {
             auto c = geometry(l, l.trackId);
-            if (fadeHandleBounds(c, true).expanded(3).contains(e.position) ||
-                fadeHandleBounds(c, false).expanded(3).contains(e.position) || std::abs(e.x - c.left) < 5 ||
-                std::abs(e.x - c.right) < 5)
+            const auto fade = fadeHandleAt(c, e.position, e.mods.isShiftDown());
+            if (fade != CanvasTarget::none)
+            {
+                setTooltip(fade == CanvasTarget::fadeIn ? "Drag to adjust fade in"
+                                                        : "Drag to adjust fade out");
                 setMouseCursor(juce::MouseCursor::LeftRightResizeCursor);
+            }
+            else if (std::abs(e.x - c.left) < 5 || std::abs(e.x - c.right) < 5)
+            {
+                if (std::abs(e.x - c.right) < 5)
+                    setTooltip("Drag to trim. Option-drag to stretch and keep pitch. Command bypasses snap.");
+                setMouseCursor(juce::MouseCursor::LeftRightResizeCursor);
+            }
             else if (e.x > c.left && e.x < c.right && std::abs(e.y - c.gain) < 4)
                 setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
             else if (session.selectedIds.contains(l.id))
@@ -1647,6 +1670,7 @@ void MultitrackEditor::focusLost(FocusChangeType)
     if (active)
     {
         active = false;
+        repaint();
         if (hit == CanvasTarget::playhead)
             session.endSeekGesture();
         else if (hit != CanvasTarget::rowResize)
@@ -1713,6 +1737,7 @@ bool MultitrackEditor::keyPressed(const juce::KeyPress &k)
     if (k.isKeyCode(juce::KeyPress::escapeKey) && active)
     {
         active = false;
+        repaint();
         if (hit == CanvasTarget::playhead)
             session.endSeekGesture();
         else

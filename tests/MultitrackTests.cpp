@@ -520,6 +520,82 @@ void runMultitrackTests(const juce::File &root)
     sp::MultitrackEditor view(
         session, [](const auto &) { return std::shared_ptr<const sp::WaveformData>(); }, prefs);
     view.setSize(700, 500);
+    {
+        session.document.outputFolder = dir.getFullPathName();
+        view.viewport.pixelsPerSecond = 300;
+        const auto before = *sp::findClip(session.document.activeMix(), originalClip);
+        const auto shape = sp::clipGeometry(before, 0, view.viewport, 48000);
+        auto event = [&](juce::Point<float> p, juce::Point<float> down, bool option = false)
+        {
+            int flags = juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::commandModifier;
+            if (option)
+                flags |= juce::ModifierKeys::altModifier;
+            return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), p,
+                                    juce::ModifierKeys(flags), 1, 0, 0, 0, 0, &view, &view,
+                                    juce::Time::getCurrentTime(), down, juce::Time::getCurrentTime(), 1,
+                                    p != down);
+        };
+        for (bool in : {true, false})
+        {
+            auto start = sp::fadeHandleBounds(shape, in).getCentre().withY(38);
+            auto end = start.translated(in ? 60.f : -60.f, 0);
+            view.mouseDown(event(start, start));
+            view.mouseDrag(event(end, start));
+            view.mouseUp(event(end, start));
+            auto &layer = *sp::findClip(session.document.activeMix(), originalClip);
+            check((in ? layer.fadeIn - before.fadeIn : layer.fadeOut - before.fadeOut) == 9600,
+                  "Multitrack handle follows the correct endpoint without a jump");
+            auto moved = sp::clipGeometry(layer, 0, view.viewport, 48000);
+            auto grip = sp::fadeHandleBounds(moved, in).getCentre().withY(38);
+            view.mouseDown(event(grip, grip));
+            auto next = grip.translated(in ? 12.f : -12.f, 0);
+            view.mouseDrag(event(next, grip));
+            view.mouseUp(event(next, grip));
+            const auto &again = *sp::findClip(session.document.activeMix(), originalClip);
+            check((in ? again.fadeIn - before.fadeIn : again.fadeOut - before.fadeOut) == 11520,
+                  "Multitrack handle can be picked up at its new location");
+        }
+        auto snapshot = [&](const char *name)
+        {
+            auto out = dir.getChildFile(name).createOutputStream();
+            check(out && juce::PNGImageFormat().writeImageToStream(
+                             view.createComponentSnapshot({0, 0, view.getWidth(), 113}, true, 2.f), *out),
+                  "Native edit snapshot");
+        };
+        snapshot("moving-fades.png");
+        juce::Point<float> edge{shape.right, 69};
+        auto wider = edge.translated(150, 0);
+        const auto revision = session.document.revision;
+        view.mouseDown(event(edge, edge, true));
+        view.mouseDrag(event(wider, edge, true));
+        snapshot("stretch-preview.png");
+        check(view.stretch.frames == 72000 && session.document.revision == revision && !session.working,
+              "Option edge previews 150 percent without rendering");
+        check(view.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)), "Escape cancels stretch");
+        view.mouseUp(event(wider, edge, true));
+        check(!session.working && session.document.revision == revision, "Cancelled stretch has no job");
+        view.mouseDown(event(edge, edge, true));
+        view.mouseDrag(event(wider, edge, true));
+        view.mouseUp(event(wider, edge, true));
+        check(session.working && session.document.revision == revision,
+              "Release schedules one background render");
+        drain();
+        auto &stretched = *sp::findClip(session.document.activeMix(), originalClip);
+        check(session.document.activeMix().layers.size() == 1 &&
+                  stretched.source.path != before.source.path && stretched.trackId == first &&
+                  stretched.inserts.stock.front().id == before.inserts.stock.front().id &&
+                  sp::layerDuration(stretched, 48000) == 72000 &&
+                  stretched.fadeIn == (before.fadeIn + 11520) * 1.5 &&
+                  stretched.fadeOut == (before.fadeOut + 11520) * 1.5,
+              "One stretch keeps track, insert and scaled fades on the same clip");
+        session.undo();
+        check(session.document.activeMix().layers.front().source.path == before.source.path,
+              "One Undo restores the original source after edge stretch");
+        for (int n = 0; n < 4; ++n)
+            session.undo();
+        view.viewport.pixelsPerSecond = 100;
+        view.refresh();
+    }
     view.createTrack(sp::TrackKind::audio);
     auto added = session.document.selectedTrack;
     check(sp::findTrack(session.document.activeMix(), added) != nullptr, "actual Add Track view command");

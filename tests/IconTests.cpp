@@ -122,9 +122,14 @@ void runIconTests(const juce::File &output)
     button.setToggleState(true, juce::dontSendNotification);
     check(button.renderedIcon() == sp::ActionIcon::lock, "A true variation lock stays closed");
     button.setIcon(sp::ActionIcon::mute);
-    check(button.renderedIcon() == sp::ActionIcon::mute, "Muted state uses crossed speaker");
-    button.setToggleState(false, juce::dontSendNotification);
-    check(button.renderedIcon() == sp::ActionIcon::unmuted, "Unmuting restores speaker waves");
+    for (bool selected : {false, true})
+    {
+        button.setToggleState(selected, juce::dontSendNotification);
+        button.setIcon(sp::ActionIcon::mute);
+        check(button.channelLetter() == "M", "Mute stays M regardless of toggle state");
+        button.setIcon(sp::ActionIcon::solo);
+        check(button.channelLetter() == "S", "Solo stays S regardless of toggle state");
+    }
     sp::IconButton accessible("Lock parameter", sp::ActionIcon::lock);
     check(!accessible.isToggleable(), "An icon does not infer toggle semantics");
     accessible.setToggleable(true);

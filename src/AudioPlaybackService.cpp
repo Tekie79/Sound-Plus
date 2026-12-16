@@ -151,6 +151,12 @@ void AudioPlaybackService::prepare()
                 }
                 result.context = designPlaybackContext(document);
                 result.immutableReplay = selectedTake(document) != nullptr;
+                // A newly imported MIDI clip has no sound until its first instrument is chosen.
+                // Do not block audition of the rest of the mix. Never relax assigned asset checks.
+                document.previewUnassignedMidi =
+                    !result.immutableReplay && !document.activeMix().layers.empty() &&
+                    (result.mode == "play" || result.mode == "seek" || result.mode == "scrub" ||
+                     result.mode == "update" || result.mode == "accurate");
                 auto requestedStructure = designStructure(document);
                 if (result.mode == "record")
                 {

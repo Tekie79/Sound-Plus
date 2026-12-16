@@ -10,6 +10,7 @@ class DesignerCanvas : public juce::Component, private juce::Timer
     using Peaks = std::function<std::shared_ptr<const WaveformData>(const Asset &)>;
     DesignerCanvas(DesignSession &, Peaks, juce::PropertiesFile &);
     ~DesignerCanvas() override;
+    StretchDrag stretch;
     TimelineViewport viewport;
     SnapSettings snapping;
     bool audibleScrub = false;

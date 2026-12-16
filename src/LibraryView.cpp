@@ -434,6 +434,7 @@ LibraryView::LibraryView(const juce::File &db, const juce::File &executable, boo
         if (state["id"].toString() != selectedAsset->id ||
             (!(bool)state["playing"] && !(bool)state["pendingPlayback"]))
         {
+            parkedRange.reset();
             parkedCandidateSeek = position;
             return;
         }
@@ -1241,8 +1242,30 @@ void LibraryView::parkPlayback()
 {
     cancelNavigation();
     auto state = audio.status();
-    if (selectedAsset && state["id"].toString() == selectedAsset->id && (bool)state["playing"])
-        parkedCandidateSeek = (int64_t)state["sourceSample"];
+    if (state["intentId"].toString() != playingId ||
+        (uint64_t)(int64_t)state["intentGeneration"] != playingGeneration)
+        return;
+    // While loading, the sample in the last report can belong to a different file.
+    const bool pending = (bool)state["pendingPlayback"];
+    if (!pending && (!(bool)state["playing"] || state["id"].toString() != playingId ||
+                     (uint64_t)(int64_t)state["playGeneration"] != playingGeneration))
+        return;
+    auto frame = pending ? std::max(playingSpec.startSample, playingSpec.positionSample)
+                         : (int64_t)state["sourceSample"];
+    if (playingSpec.endSample > 0 && frame >= playingSpec.endSample)
+        frame = playingSpec.startSample;
+    if (selectedAsset && playingId == selectedAsset->id && playingSource.revision == selectedAsset->revision)
+    {
+        parkedCandidateSeek = frame;
+        parkedRange = SampleSpan(playingSpec.startSample, playingSpec.endSample);
+        waveform.setCursor(frame);
+    }
+    else if (playingId == "reference-" + pinnedReference.source.id &&
+             playingSource.revision == pinnedReference.source.revision)
+    {
+        parkedReferenceSeek = frame;
+        referenceWaveform.setCursor(frame);
+    }
 }
 juce::var LibraryView::getDragSourceDescription(const juce::SparseSet<int> &rows)
 {
@@ -1819,6 +1842,7 @@ void LibraryView::setRegion(int64_t start, int64_t end, bool zoom, bool selected
     cancelRefinement();
     if (!selectedAsset || selectedAsset->samples <= 0)
         return;
+    parkedRange.reset();
     parkedCandidateSeek = -1;
     regionStart = std::clamp<int64_t>(start, 0, selectedAsset->samples - 1);
     regionEnd = std::clamp<int64_t>(end, regionStart + 1, selectedAsset->samples);
@@ -2317,6 +2341,7 @@ void LibraryView::playSelected(bool useMatch, int64_t seek, std::optional<Sample
         return;
     }
     playbackError.clear();
+    parkedRange.reset();
     parkedCandidateSeek = -1;
     PlaybackRegion region;
     region.loop = repeatMode == RepeatMode::one;
@@ -2367,7 +2392,7 @@ void LibraryView::playFromPlayhead()
 {
     auto position = parkedCandidateSeek;
     bool useMatch = matchMode && (position < 0 || (position >= regionStart && position < regionEnd));
-    playSelected(useMatch, position);
+    playSelected(parkedRange ? playingUseMatch : useMatch, position, parkedRange);
 }
 void LibraryView::toggle()
 {
@@ -2376,8 +2401,8 @@ void LibraryView::toggle()
     const auto *a = selected();
     if (navigationAuto || (running && (!a || state["id"].toString() == a->id)))
     {
-        cancelNavigation();
-        audio.stop();
+        parkPlayback();
+        audio.stopIfOwned(playingId, playingGeneration);
         return;
     }
     playFromPlayhead();
@@ -2591,9 +2616,14 @@ void LibraryView::timerCallback()
     bool libraryOwned = !state["id"].toString().startsWith("design:");
     if (auditionMeter.isShowing())
         auditionMeter.update(libraryOwned && isPlaying ? (float)state["peak"] : 0.f);
-    play.setButtonText(libraryOwned && (isPlaying || pending) ? "Stop  [Space]" : "Play  [Space]");
-    play.setIcon(navigationAuto || (libraryOwned && (isPlaying || pending)) ? ActionIcon::stop
-                                                                            : ActionIcon::play);
+    const bool canPause = selectedAsset && playingId == selectedAsset->id && (isPlaying || pending) &&
+                          state["intentId"].toString() == playingId &&
+                          (uint64_t)(int64_t)state["intentGeneration"] == playingGeneration;
+    play.setButtonText(navigationAuto ? "Stop  [Space]"
+                       : canPause     ? "Pause  [Space]"
+                       : parkedRange  ? "Resume  [Space]"
+                                      : "Play  [Space]");
+    play.setIcon(navigationAuto ? ActionIcon::stop : canPause ? ActionIcon::pause : ActionIcon::play);
     processPlugin.setEnabled(selectedAsset && sourceAvailable(*selectedAsset) && selectedAsset->samples > 0 &&
                              !audio.captureBusy());
     addDesigner.setEnabled(selectedAsset && sourceAvailable(*selectedAsset) && selectedAsset->samples > 0);
@@ -2635,9 +2665,10 @@ void LibraryView::timerCallback()
     referenceDesigner.setEnabled(!captureOwned && referenceDesigner.isEnabled());
     auto referenceId = "reference-" + pinnedReference.source.id;
     referencePlay.setButtonText(state["id"].toString() == referenceId && (isPlaying || pending)
-                                    ? "Stop reference"
-                                    : "Play reference");
-    referencePlay.setIcon(state["id"].toString() == referenceId && (isPlaying || pending) ? ActionIcon::stop
+                                    ? "Pause reference"
+                                : parkedReferenceSeek >= 0 ? "Resume reference"
+                                                           : "Play reference");
+    referencePlay.setIcon(state["id"].toString() == referenceId && (isPlaying || pending) ? ActionIcon::pause
                                                                                           : ActionIcon::play);
     if (isPlaying && state["id"].toString() == referenceId)
         referenceWaveform.setCursor((int64_t)state["sourceSample"]);
@@ -2850,7 +2881,8 @@ void LibraryView::playReference(int64_t seek)
     auto s = audio.status();
     if (seek < 0 && s["id"].toString() == id && ((bool)s["playing"] || (bool)s["pendingPlayback"]))
     {
-        audio.stop();
+        parkPlayback();
+        audio.stopIfOwned(id, playingGeneration);
         return;
     }
     if (seek < 0)

@@ -577,6 +577,7 @@ struct DesignDocument
     double sampleRate = 48000;
     int64_t liveControlTicks = 0; // Transient UI control-event clock.
     bool liveInserts = false;     // Transient retained-instance routing; never saved.
+    bool previewUnassignedMidi = false; // Interactive mixed playback only. Never saved or used to export.
     bool takeProcessing = false;  // Transient partition contract, never a saved static change.
     std::vector<DesignMarker> markers;
     std::optional<ResolveLink> resolveLink;
