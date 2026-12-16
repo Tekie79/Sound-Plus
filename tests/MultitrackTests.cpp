@@ -583,6 +583,15 @@ void runMultitrackTests(const juce::File &root)
             auto start = sp::fadeHandleBounds(shape, in).getCentre().withY(38);
             auto end = start.translated(in ? 60.f : -60.f, 0);
             view.mouseDown(event(start, start));
+            for (float pixels : {3.f, 6.f, 12.f, 19.f, 21.f, 28.f, 7.f, 3.f})
+            {
+                auto at = start.translated(in ? pixels : -pixels, 0);
+                view.mouseDrag(event(at, start));
+                const auto &editing = *sp::findClip(session.document.activeMix(), originalClip);
+                auto bounds = sp::fadeHandleBounds(sp::clipGeometry(editing, 0, view.viewport, 48000), in);
+                check(std::abs(bounds.getCentreX() - at.x) < .01f,
+                      "Short fade follows pointer through direction reversals without drifting");
+            }
             view.mouseDrag(event(end, start));
             view.mouseUp(event(end, start));
             auto &layer = *sp::findClip(session.document.activeMix(), originalClip);

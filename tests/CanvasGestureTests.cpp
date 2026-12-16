@@ -180,6 +180,23 @@ void runCanvasGestureTests(const juce::File &parent)
     check(sp::canvasHitTest(narrow, viewport, narrowShape.right, narrowShape.fadeOutY, true).target ==
               sp::CanvasTarget::fadeOut,
           "Narrow clips retain an independently reachable OUT grip");
+    for (bool in : {true, false})
+    {
+        const auto initial = sp::fadeHandleBounds(shape, in);
+        for (int pixels = 1; pixels <= 70; ++pixels)
+        {
+            auto edited = a;
+            sp::fadeLayer(edited, a, in, viewport.delta(in ? pixels : -pixels, 48000), 48000);
+            auto g = sp::clipGeometry(edited, 0, viewport, 48000);
+            auto grip = sp::fadeHandleBounds(g, in);
+            auto expected = initial.translated(in ? (float)pixels : -(float)pixels, 0);
+            check(grip == expected,
+                  "Fade handle travels one pixel per pixel from zero without changing its shape");
+            check(sp::fadeHandleAt(g, grip.getCentre(), !in) ==
+                      (in ? sp::CanvasTarget::fadeIn : sp::CanvasTarget::fadeOut),
+                  "Pointer stays over the visible grip throughout a fade");
+        }
+    }
     for (auto fades : {std::pair<int64_t, int64_t>{0, 0}, {48000, 48000}, {96000, 0}, {0, 96000}})
     {
         auto overlap = original;
@@ -429,8 +446,9 @@ void runCanvasGestureTests(const juce::File &parent)
             (in ? dragged.fadeOut == 48000 : dragged.fadeIn == 48000) &&
                 dragged.fadeInShape == sp::FadeShape::linear &&
                 dragged.fadeOutShape == sp::FadeShape::linear &&
-                sp::fadeHandleBounds(sp::clipGeometry(dragged, 0, canvas.viewport, 48000), in).getCentre() ==
-                    from + juce::Point<float>(in ? 50.f : -50.f, 0),
+                (in ? dragged.fadeIn : dragged.fadeOut) == sp::layerDuration(dragged, 48000) &&
+                sp::fadeHandleBounds(sp::clipGeometry(dragged, 0, canvas.viewport, 48000), in).getCentreX() ==
+                    (in ? coincident.right - 5.f : coincident.left + 5.f),
             "Crossing the opposite corner clamps the moving marker and keeps the other fade unchanged");
         canvas.cancelDrag();
         check(session.document.original.layers[0].fadeIn == 48000 &&

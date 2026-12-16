@@ -127,18 +127,16 @@ CanvasClipGeometry clipGeometry(const DesignLayer &layer, int row, const Timelin
     shape.clipBottom = top + height - 11;
     shape.centre = (shape.clipTop + shape.clipBottom) * .5f;
     shape.amplitude = (shape.clipBottom - shape.clipTop) * .37f;
-    // Use the centre of the clip's top border for both curve endpoints and marker tips.
+    // Keep both curve endpoints and grips on the centre of the clip's top border.
     shape.fadeInY = shape.fadeOutY = shape.clipTop + .75f;
     return shape;
 }
 juce::Rectangle<float> fadeHandleBounds(const CanvasClipGeometry &clip, bool in)
 {
-    // The top vertex is always the curve endpoint. Slide the base inward
-    // near a clip edge, keeping the two grips on opposite sides when they meet.
+    // The vertical edge follows the endpoint one-for-one, even for a one-pixel
+    // fade. Only constrain the grip at the opposite end of the clip.
     const float width = std::min(10.f, std::max(2.f, clip.right - clip.left));
-    const float end = in ? clip.fadeIn : clip.fadeOut;
-    const float x = in ? end - std::min(width, (end - clip.left) * .5f)
-                       : end + std::min(width, (clip.right - end) * .5f) - width;
+    const float x = in ? clip.fadeIn : clip.fadeOut - width;
     return {std::clamp(x, clip.left, std::max(clip.left, clip.right - width)),
             in ? clip.fadeInY : clip.fadeOutY, width, 10.f};
 }
@@ -148,10 +146,15 @@ void drawFadeHandle(juce::Graphics &g, const CanvasClipGeometry &clip, bool in, 
     g.setColour(ink.withMultipliedAlpha(.25f));
     g.fillRect(bounds);
     juce::Path triangle;
-    triangle.addTriangle(bounds.getBottomLeft(), {in ? clip.fadeIn : clip.fadeOut, bounds.getY()},
-                         bounds.getBottomRight());
+    triangle.addTriangle(bounds.getTopLeft(), bounds.getTopRight(),
+                         in ? bounds.getBottomLeft() : bounds.getBottomRight());
     g.setColour(ink);
     g.fillPath(triangle);
+    // Retain a precise endpoint cue when a nearly full-length fade reaches
+    // the opposite corner and the triangle runs out of room to travel.
+    const auto end = in ? clip.fadeIn : clip.fadeOut;
+    if (std::abs(end - (in ? bounds.getX() : bounds.getRight())) > .01f)
+        g.fillRect(std::clamp(end - .5f, bounds.getX(), bounds.getRight() - 1.f), bounds.getY(), 1.f, 10.f);
 }
 CanvasTarget fadeHandleAt(const CanvasClipGeometry &clip, juce::Point<float> p, bool preferOut)
 {
