@@ -99,6 +99,7 @@ struct LibraryReliabilityTestAccess
             check(!(bool)v.library.queryDiagnostics()["pinned"],
                   "Programmatic restoration must not re-pin fresh request");
             auto promoted = v.snapshot.results.back();
+            promoted.matches = {{0, 480, .75f}};
             v.library.publishControlledSemantic(v.requested, {promoted});
             until(
                 [&]

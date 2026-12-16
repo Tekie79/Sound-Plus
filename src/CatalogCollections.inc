@@ -5,6 +5,28 @@ juce::String quoted(const juce::String &s)
 {
     return "'" + s.replace("'", "''") + "'";
 }
+juce::String directNames(const juce::String &q)
+{
+    auto term = q.trim().unquoted();
+    juce::StringArray names{quoted(term)};
+    for (const auto &ext : juce::StringArray::fromTokens(soundExtensions, ";", ""))
+        names.add(quoted(term + "." + ext));
+    return "(" + names.joinIntoString(",") + ")";
+}
+juce::String namePriority(const juce::String &query, const juce::String &column)
+{
+    auto q = metadataTokens(query, false).trim().unquoted();
+    if (q.isEmpty())
+        return {};
+    return "CASE WHEN " + column + " = " + quoted(q) + " COLLATE NOCASE THEN 0 WHEN " + column +
+           " COLLATE NOCASE IN " + directNames(q) + " THEN 1 ELSE 2 END,";
+}
+juce::String referenceOrder(const juce::String &q, bool recent)
+{
+    return " ORDER BY " + namePriority(q, "COALESCE(a.name,lr.name)") +
+           (recent ? "lr.recent DESC,lr.id"
+                   : "COALESCE(a.name,lr.name) COLLATE NOCASE,lr.asset,lr.first,lr.id");
+}
 juce::var fields(std::initializer_list<std::pair<juce::Identifier, juce::var>> values)
 {
     auto *o = new juce::DynamicObject();
@@ -100,10 +122,10 @@ juce::String Catalog::referenceWhere(const juce::String &q, const juce::String &
             where += " AND lr.asset=" + quoted(q);
         else
             where +=
-                " AND (a.rowid IN(SELECT rowid FROM names WHERE names MATCH " + quoted(matchText(q, {})) +
+                " AND (a.rowid IN(SELECT rowid FROM names WHERE names MATCH " + quoted(nameMatch(q, {})) +
                 ")" +
                 (metadataSchema ? " OR a.rowid IN(SELECT rowid FROM metadata_fts WHERE metadata_fts MATCH " +
-                                      quoted(matchText(q, {})) + ")"
+                                      quoted(matchText(q)) + ")"
                                 : juce::String{}) +
                 " OR (a.id IS NULL AND lower(lr.name) LIKE " +
                 quoted("%" + q.toLowerCase().replace("%", "\\%").replace("_", "\\_") + "%") +
@@ -113,23 +135,12 @@ juce::String Catalog::referenceWhere(const juce::String &q, const juce::String &
 }
 std::vector<Asset> Catalog::scopedRows(const juce::String &q, const juce::String &root, int limit, int offset)
 {
-    Statement s(db, ("SELECT " + juce::String(columns) + referenceColumns +
-                     " FROM library_refs lr LEFT JOIN assets a ON a.id=lr.asset LEFT JOIN roots r ON "
-                     "r.id=a.root_id WHERE " +
-                     referenceWhere(q, root) +
-                     (activeScope == "recent"
-                          ? " ORDER BY " +
-                                (q.trim().isEmpty() ? juce::String()
-                                                    : "CASE WHEN COALESCE(a.name,lr.name)=" + quoted(q) +
-                                                          " COLLATE NOCASE THEN 0 ELSE 1 END,") +
-                                "lr.recent DESC,lr.id"
-                          : " ORDER BY " +
-                                (q.trim().isEmpty() ? juce::String()
-                                                    : "CASE WHEN COALESCE(a.name,lr.name)=" + quoted(q) +
-                                                          " COLLATE NOCASE THEN 0 ELSE 1 END,") +
-                                "COALESCE(a.name,lr.name) COLLATE NOCASE,lr.asset,lr.first,lr.id") +
-                     " LIMIT ? OFFSET ?")
-                        .toRawUTF8());
+    Statement s(db,
+                ("SELECT " + juce::String(columns) + referenceColumns +
+                 " FROM library_refs lr LEFT JOIN assets a ON a.id=lr.asset LEFT JOIN roots r ON "
+                 "r.id=a.root_id WHERE " +
+                 referenceWhere(q, root) + referenceOrder(q, activeScope == "recent") + " LIMIT ? OFFSET ?")
+                    .toRawUTF8());
     s.bind(1, (int64_t)juce::jlimit(1, 512, limit));
     s.bind(2, (int64_t)std::max(0, offset));
     std::vector<Asset> result;
@@ -144,18 +155,7 @@ void Catalog::scopedMaterialize(const juce::String &q, const juce::String &root,
     if (!empty)
         exec(("INSERT INTO browse_refs(reference) SELECT lr.id FROM library_refs lr LEFT JOIN assets a ON "
               "a.id=lr.asset WHERE " +
-              referenceWhere(q, root) +
-              (activeScope == "recent"
-                   ? " ORDER BY " +
-                         (q.trim().isEmpty() ? juce::String()
-                                             : "CASE WHEN COALESCE(a.name,lr.name)=" + quoted(q) +
-                                                   " COLLATE NOCASE THEN 0 ELSE 1 END,") +
-                         "lr.recent DESC,lr.id"
-                   : " ORDER BY " +
-                         (q.trim().isEmpty() ? juce::String()
-                                             : "CASE WHEN COALESCE(a.name,lr.name)=" + quoted(q) +
-                                                   " COLLATE NOCASE THEN 0 ELSE 1 END,") +
-                         "COALESCE(a.name,lr.name) COLLATE NOCASE,lr.asset,lr.first,lr.id"))
+              referenceWhere(q, root) + referenceOrder(q, activeScope == "recent"))
                  .toRawUTF8());
 }
 Asset Catalog::referenceAsset(const juce::String &id)

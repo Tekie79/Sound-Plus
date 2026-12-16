@@ -107,7 +107,7 @@ struct LibraryService::Impl
         readerSemanticSeen{0};
     std::atomic<int> semanticWorkPhase{0};
     AudioReference reference;
-    bool exampleMode = false;
+    bool exampleMode = false, includeRelated = false;
     struct SemanticResult
     {
         uint64_t request = 0;
@@ -1744,12 +1744,15 @@ struct LibraryService::Impl
             std::map<juce::String, Asset> annotations;
             auto annotate = [&](std::vector<Asset> &rows, const juce::String &q)
             {
+                const auto term = metadataTokens(q, false).trim().unquoted();
                 for (auto &a : rows)
                 {
-                    a.matchReason = q.isEmpty()                  ? juce::String()
-                                    : a.id.equalsIgnoreCase(q)   ? "Asset ID"
-                                    : a.name.equalsIgnoreCase(q) ? "Exact filename"
-                                                                 : "Filename";
+                    a.matchReason = q.isEmpty()                       ? juce::String()
+                                    : a.id.equalsIgnoreCase(term)     ? "Asset ID"
+                                    : a.name.equalsIgnoreCase(term)   ? "Exact filename"
+                                    : term.isEmpty()                  ? "Filter"
+                                    : a.name.containsIgnoreCase(term) ? "Filename"
+                                                                      : "Name or metadata";
                     auto found = annotations.find(a.resultKey());
                     if (found != annotations.end() && found->second.revision == a.revision)
                     {
@@ -1758,7 +1761,8 @@ struct LibraryService::Impl
                     }
                 }
             };
-            auto fuse = [&](const SemanticResult &semantic, const juce::String &q, const juce::String &root)
+            auto fuse = [&](const SemanticResult &semantic, const juce::String &q, const juce::String &root,
+                            bool related)
             {
                 struct Candidate
                 {
@@ -1768,32 +1772,41 @@ struct LibraryService::Impl
                 };
                 std::map<juce::String, Candidate> candidates;
                 auto lexical = semantic.example ? std::vector<Asset>{} : db.search(q, root, 128);
+                const auto words = metadataTokens(q, false).trim();
+                const auto term = words.unquoted();
+                // Use sound-only results for unmatched descriptions or an explicit opt-in.
+                // A single keyword, including one with channel/length filters, stays a lookup.
+                const bool suggest = words.isNotEmpty() && !words.containsAnyOf("\"/") &&
+                                     (related || (lexical.empty() && words.containsChar(' '))) &&
+                                     !supportedExtension(juce::File::createFileWithoutCheckingPath(words));
                 for (size_t i = 0; i < lexical.size(); ++i)
-                    candidates[lexical[i].resultKey()] = {lexical[i], 1.0 / (60 + i + 1), true};
+                    candidates[lexical[i].resultKey()] = {lexical[i], 1.0 + 1.0 / (60 + i + 1), true};
                 annotations.clear();
                 auto expanded = db.expandScope(semantic.candidates);
+                // A fixed floor preserves short events inside longer recordings even
+                // when the best hit is a clean, isolated sound. This is cosine, not confidence.
+                constexpr float minimumTextScore = .35f;
+                const float minimumScore =
+                    semantic.example ? (float)semantic.minimumSimilarity : minimumTextScore;
                 for (size_t i = 0; i < expanded.size(); ++i)
                 {
                     const auto &hit = expanded[i];
+                    const bool direct = candidates.contains(hit.resultKey());
+                    if (!semantic.example && !direct && !suggest)
+                        continue;
                     auto now = hit.libraryReference.isEmpty() ? db.asset(hit.id)
                                                               : db.referenceAsset(hit.libraryReference);
                     if (now.id.isEmpty() || now.revision != hit.revision ||
                         (root.isNotEmpty() && now.rootId != root))
                         continue;
-                    auto &candidate = candidates[hit.resultKey()];
                     now.matches = hit.matches;
+                    std::erase_if(now.matches, [&](const auto &m)
+                                  { return !std::isfinite(m.similarity) || m.similarity < minimumScore; });
+                    if (now.matches.empty())
+                        continue;
+                    auto &candidate = candidates[hit.resultKey()];
                     if (semantic.example)
                     {
-                        std::erase_if(now.matches,
-                                      [&](auto &match) {
-                                          return !std::isfinite(match.similarity) ||
-                                                 match.similarity < (float)semantic.minimumSimilarity;
-                                      });
-                        if (now.matches.empty())
-                        {
-                            candidates.erase(hit.resultKey());
-                            continue;
-                        }
                         std::sort(now.matches.begin(), now.matches.end(),
                                   [](auto &a, auto &b) {
                                       return a.similarity != b.similarity ? a.similarity > b.similarity
@@ -1804,8 +1817,7 @@ struct LibraryService::Impl
                     }
                     else
                     {
-                        now.matchReason =
-                            candidate.lexical ? "Filename + sound similarity" : "Sound similarity";
+                        now.matchReason = candidate.lexical ? "Text + sound similarity" : "Sound suggestion";
                         candidate.rank += 1.0 / (60 + i + 1);
                     }
                     candidate.asset = now;
@@ -1821,9 +1833,15 @@ struct LibraryService::Impl
                         candidate.rank += vote->second / 61.0;
                         candidate.asset.matchReason += vote->second > 0 ? " (marked good)" : " (marked poor)";
                     }
-                    if (!semantic.example &&
-                        (candidate.asset.id.equalsIgnoreCase(q) || candidate.asset.name.equalsIgnoreCase(q)))
-                        candidate.rank += 1000;
+                    if (candidate.lexical && term.isNotEmpty())
+                    {
+                        if (candidate.asset.id.equalsIgnoreCase(term) ||
+                            candidate.asset.name.equalsIgnoreCase(term))
+                            candidate.rank += 3;
+                        else if (candidate.asset.name.upToLastOccurrenceOf(".", false, false)
+                                     .equalsIgnoreCase(term))
+                            candidate.rank += 2;
+                    }
                     ranked.push_back(std::move(candidate));
                 }
                 std::sort(ranked.begin(), ranked.end(), [](const auto &a, const auto &b)
@@ -1840,7 +1858,7 @@ struct LibraryService::Impl
                                     semanticVersion;
                 int offset = 0, limit = 20;
                 bool page = false, isPinned = false;
-                bool usingExample = false;
+                bool usingExample = false, related = false;
                 SemanticResult semantic;
                 {
                     std::unique_lock lock(mutex);
@@ -1863,6 +1881,7 @@ struct LibraryService::Impl
                     root = filter;
                     scope = collectionScope;
                     usingExample = exampleMode;
+                    related = includeRelated;
                     page = pagePending;
                     offset = desiredOffset;
                     limit = desiredLimit;
@@ -1899,7 +1918,7 @@ struct LibraryService::Impl
                             auto began = monotonicMs();
                             db.exec("BEGIN");
                             transaction = true;
-                            int total = fuse(semantic, q, root);
+                            int total = fuse(semantic, q, root, related);
                             auto rows = db.page(0, 20);
                             annotate(rows, q);
                             std::lock_guard lock(mutex);
@@ -2005,7 +2024,10 @@ struct LibraryService::Impl
                             current.newResultsAvailable = false;
                             current.request = id;
                             current.version = v;
-                            current.semanticCompletedRequest = 0;
+                            // The model worker intentionally skips filter-only requests.
+                            // Complete those here so an empty list can show its recovery actions.
+                            current.semanticCompletedRequest =
+                                !usingExample && metadataTokens(q, false).trim().isEmpty() ? id : 0;
                             current.semanticTiming = {};
                             ++current.pageSerial;
                             notifyLocked();
@@ -2014,7 +2036,7 @@ struct LibraryService::Impl
                     db.materialize(q, root, usingExample);
                     if (!newQuery && semantic.request == id)
                     {
-                        count = fuse(semantic, q, root);
+                        count = fuse(semantic, q, root, related);
                         rows = db.page(0, 20);
                     }
                     std::unique_lock publication(mutex);
@@ -2166,7 +2188,9 @@ uint64_t LibraryService::search(const juce::String &q, const juce::String &root,
     impl->exampleMode = false;
     impl->current.exampleMode = false;
     impl->current.reference.loading = false;
-    impl->text = normalizeSoundSearch(q);
+    auto query = parseSoundSearch(q);
+    impl->includeRelated = query.includeRelated;
+    impl->text = std::move(query.text);
     impl->filter = root;
     impl->collectionScope = scope;
     impl->desiredOffset = 0;

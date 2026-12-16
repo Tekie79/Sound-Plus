@@ -244,6 +244,88 @@ namespace sp
 {
 struct PlaybackSearchTestAccess
 {
+    static void searchRelevance(const juce::File &root)
+    {
+        auto folder = root.getChildFile("flight");
+        for (auto name : {"Plane library/Plan SFZ.wav", "Planet wind.wav", "Plane landing.wav",
+                          "Airplane cabin.wav", "plane.wav", "Rain.wav"})
+            fixture(folder.getChildFile(name), 12000, false);
+        juce::Thread::sleep(850);
+        auto path = root.getChildFile("search/library.sqlite");
+        path.getParentDirectory().createDirectory();
+        LibraryService service(path, {}, {}, true);
+        service.addFolder(folder);
+        until(
+            [&]
+            {
+                auto s = service.snapshot();
+                return !s.roots.empty() && s.roots[0].ready == 6;
+            },
+            "Plane search fixture indexed");
+        Catalog db(path, true);
+        auto source = db.roots().front().id;
+        auto distractor = db.search("Plan SFZ.wav").at(0);
+        auto rain = db.search("Rain.wav").at(0);
+        distractor.matches = {{0, 1200, .97f}};
+        rain.matches = {{0, 1200, .01f}};
+        auto query = [&](const juce::String &q)
+        {
+            auto id = service.search(q, source);
+            until([&] { return service.snapshot().request == id; }, "Lexical page published");
+            service.publishControlledSemantic(id, {distractor, rain});
+            until([&] { return service.snapshot().semanticCompletedRequest == id; }, "Fused page published");
+            return service.snapshot();
+        };
+        auto names = [](const LibrarySnapshot &s)
+        {
+            std::set<juce::String> out;
+            for (auto &a : s.results)
+                out.insert(a.name);
+            return out;
+        };
+        auto plane = query("plane");
+        std::cout << "plane results after model update (" << plane.total << "):";
+        for (auto &a : plane.results)
+            std::cout << " [" << a.name << "]";
+        std::cout << std::endl;
+        const std::set<juce::String> expected{"plane.wav", "Plane landing.wav", "Airplane cabin.wav"};
+        check(names(plane) == expected && plane.total == 3 && plane.results.front().name == "plane.wav",
+              "A single keyword keeps direct matches, with the exact stem first despite high AI distractors");
+        for (auto q : {"plane", "PLANE", "plane type:wav"})
+        {
+            auto first = db.search(q, source, 1);
+            db.materialize(q, source);
+            auto page = db.page(0, 4);
+            check(db.countMatches(q, source) == 3 && first.size() == 1 && first[0].name == "plane.wav" &&
+                      page.size() == 3 && page[0].id == first[0].id &&
+                      db.search(q, source, 1, 2).at(0).id == page[2].id,
+                  "Search, count, pagination and filtered paths agree on filename priority");
+        }
+        check(query("rain").total == 1 && query("absentword").total == 0,
+              "No unrelated AI tail on other keywords, including zero hits");
+        check(query("plane.wav").total == 1 && query("\"plane landing\"").total == 1,
+              "File and quoted searches stay literal");
+        check(query("plane mono").total == 3 && query("plane stereo").total == 0,
+              "Channels never turn a keyword into a description");
+        auto filter = service.search("path:plane", source);
+        until([&] { return service.snapshot().semanticCompletedRequest == filter; },
+              "Path filter finishes without waiting for a model request");
+        check(names(service.snapshot()).count("Plan SFZ.wav") == 1, "Explicit path lookup finds the folder");
+        filter = service.search("channels:8", source);
+        until([&] { return service.snapshot().semanticCompletedRequest == filter; },
+              "Empty filter finishes without waiting for a model request");
+        check(service.snapshot().total == 0, "Empty filter returns no unrelated suggestions");
+        auto related = query("plane related:yes");
+        check(related.results.front().name == "plane.wav" && names(related).count("Plan SFZ.wav") &&
+                  !names(related).count("Rain.wav"),
+              "Explicit suggestions remain behind direct matches and reject weak hits");
+        check(query("unavailable file.wav").total == 0, "A missing filename stays empty");
+        rain.matches = {{0, 1200, .36f}, {1300, 2500, .14f}};
+        auto description = query("aircraft taking off");
+        check(description.total == 2 && description.results.front().id == distractor.id &&
+                  description.results.back().matches.size() == 1,
+              "A strong first result preserves lower-scored useful moments while rejecting weak windows");
+    }
     static void run(const juce::File &root, const juce::File &app)
     {
         auto sounds = root.getChildFile("sounds");
@@ -535,6 +617,7 @@ void runPlaybackSearchTests(const juce::File &parent, const juce::File &app)
     fixture(file);
     pcm(file);
     waveform();
+    sp::PlaybackSearchTestAccess::searchRelevance(root);
     sp::PlaybackSearchTestAccess::run(root, app);
     std::cout << "Library playback/search checks: " << checks << " passed\n";
 }

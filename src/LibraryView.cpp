@@ -855,6 +855,11 @@ void LibraryView::quickFilters()
     item("tail:none", "Dry");
     item("tail:short", "Short tail");
     item("loop:yes", "Loopable");
+    if (snapshot.semantic.ready && !similarMode)
+    {
+        menu.addSectionHeader("Search");
+        item("related:yes", "Include related sounds");
+    }
     menu.addSeparator();
     menu.addItem(90, juce::String::fromUTF8("Advanced filters and saved searches…"));
     menu.addItem(91, "Clear filters");
@@ -875,7 +880,8 @@ void LibraryView::quickFilters()
             else if (n == 91)
                 for (int i = words.size(); --i >= 0;)
                 {
-                    if (isMetadataQuery(words[i])) words.remove(i);
+                    if (isMetadataQuery(words[i]) || words[i].equalsIgnoreCase("related:yes"))
+                        words.remove(i);
                 }
             else
             {
@@ -1114,6 +1120,9 @@ void LibraryView::setCompact(bool value)
 }
 void LibraryView::lookAndFeelChanged()
 {
+    search.setTooltip(snapshot.semantic.ready ? "Search names or tags. For sound suggestions, describe a "
+                                                "scene or use Filters → Include related sounds."
+                                              : "Search names or tags. Use path: to search folders.");
     search.setTextToShowWhenEmpty(
         snapshot.semantic.ready ? "Describe a sound or search by name" :
         compact ? "Search names or tags" : "Search names, tags or filters", muted);

@@ -130,13 +130,14 @@ bool fileStamp(const juce::File &f, FileStamp &out)
     out = {st.st_size, st.st_mtimespec.tv_sec * 1000000000LL + st.st_mtimespec.tv_nsec, (int64_t)st.st_ino};
     return true;
 }
+static constexpr auto soundExtensions = "wav;bwf;aif;aiff;flac;ogg;mp3;m4a;mp4;caf;w64";
 bool supportedExtension(const juce::File &f)
 {
     // "._name.wav" is an AppleDouble resource-fork sidecar that macOS writes beside every file on
     // FAT/exFAT/SMB volumes. It is never audio; indexing it doubled the failed count on external drives.
     if (f.getFileName().startsWith("._"))
         return false;
-    return f.hasFileExtension("wav;bwf;aif;aiff;flac;ogg;mp3;m4a;mp4;caf;w64");
+    return f.hasFileExtension(soundExtensions);
 }
 int64_t availablePcmFrames(const juce::File &f, int64_t declared)
 {
@@ -971,21 +972,39 @@ void Catalog::metadata(const Asset &a, double duration, int channels, double rat
 }
 namespace
 {
-juce::String matchText(const juce::String &query, const juce::String &root)
+juce::String matchText(const juce::String &query, bool filename = false)
 {
-    auto tokens = juce::StringArray::fromTokens(query, " \t\r\n", "\"");
     juce::String match;
-    for (auto token : tokens)
+    for (auto token : juce::StringArray::fromTokens(query, " \t\r\n", "\""))
     {
+        const bool literal = token.isQuotedString();
         token = token.trim().unquoted().replace("\"", "\"\"");
-        if (token.isNotEmpty())
-        {
-            if (match.isNotEmpty())
-                match += " AND ";
-            match += "\"" + token + "\"*";
-        }
+        if (token.isEmpty())
+            continue;
+        if (match.isNotEmpty())
+            match += " AND ";
+        // Common spelling variants are whole words. In particular a plane is not a planet.
+        const auto lower = token.toLowerCase();
+        if (!literal && (lower == "plane" || lower == "planes" || lower == "airplane" ||
+                         lower == "airplanes" || lower == "aeroplane" || lower == "aeroplanes"))
+            match +=
+                filename
+                    ? R"(("plane" OR "planes" OR "airplane" OR "airplanes" OR "aeroplane" OR "aeroplanes"))"
+                    : "\"" + token + "\"";
+        else
+            match += "\"" + token + (literal ? "\"" : "\"*");
     }
-    if (match.isNotEmpty() && root.isNotEmpty())
+    return match;
+}
+juce::String nameMatch(const juce::String &query, const juce::String &root)
+{
+    const bool path = query.containsChar('/');
+    auto terms = matchText(query, !path);
+    if (terms.isEmpty())
+        return {};
+    // A directory containing the keyword should not qualify every file beneath it.
+    auto match = (path ? "relative : (" : "name : (") + terms + ")";
+    if (root.isNotEmpty())
         match = "root_id : \"" + root.replace("\"", "\"\"") + "\" AND (" + match + ")";
     return match;
 }
@@ -1001,11 +1020,11 @@ namespace
 juce::String extraMetadataRows(const juce::String &q, const juce::String &root)
 {
     auto sql = " FROM metadata_fts JOIN assets a ON a.rowid=metadata_fts.rowid WHERE metadata_fts MATCH " +
-               quoted(matchText(q, {}));
+               quoted(matchText(q));
     if (root.isNotEmpty())
         sql += " AND a.root_id=" + quoted(root);
     return sql + " AND a.rowid NOT IN(SELECT rowid FROM names WHERE names MATCH " +
-           quoted(matchText(q, root)) + ")";
+           quoted(nameMatch(q, root)) + ")";
 }
 } // namespace
 void Catalog::cancelWhen(const std::atomic<uint64_t> *generation, uint64_t expected)
@@ -1038,7 +1057,7 @@ int Catalog::countMatches(const juce::String &q, const juce::String &root)
         s.step();
         return (int)s.integer(0);
     }
-    auto match = matchText(q, root);
+    auto match = nameMatch(q, root);
     juce::String sql;
     if (uuidQuery(q))
         sql = "SELECT count(*) FROM assets WHERE id=?" + (root.isEmpty() ? juce::String() : " AND root_id=?");
@@ -1083,8 +1102,8 @@ std::vector<Asset> Catalog::search(const juce::String &q, const juce::String &ro
         "SELECT " + juce::String(columns) + favoriteColumn + " FROM assets a JOIN roots r ON r.id=a.root_id ";
     if (metadataSchema && isMetadataQuery(q))
     {
-        Statement s(db, (base + " WHERE " + metadataWhere(q, root) +
-                         " ORDER BY a.name COLLATE NOCASE,a.id LIMIT ? OFFSET ?")
+        Statement s(db, (base + " WHERE " + metadataWhere(q, root) + " ORDER BY " +
+                         namePriority(q, "a.name") + "a.name COLLATE NOCASE,a.id LIMIT ? OFFSET ?")
                             .toRawUTF8());
         s.bind(1, (int64_t)limit);
         s.bind(2, (int64_t)offset);
@@ -1102,7 +1121,7 @@ std::vector<Asset> Catalog::search(const juce::String &q, const juce::String &ro
             collect(s);
         return result;
     }
-    auto match = matchText(q, root);
+    auto match = nameMatch(q, root);
     if (match.isEmpty())
     {
         auto sql = base + (root.isEmpty() ? juce::String() : "WHERE a.root_id=? ") +
@@ -1116,40 +1135,37 @@ std::vector<Asset> Catalog::search(const juce::String &q, const juce::String &ro
         collect(s);
         return result;
     }
+    // Probe the name index for complete filenames and stems first. Keep the FTS
+    // tail in posting order so a short prefix avoids sorting the entire library.
+    const auto exactNames = directNames(q);
+    const auto exactWhere = " WHERE a.name COLLATE NOCASE IN " + exactNames +
+                            (root.isEmpty() ? juce::String() : " AND a.root_id=" + quoted(root));
     int exact = 0;
+    if (offset > 0)
     {
-        Statement s(db, ("SELECT count(*) FROM assets WHERE name=? COLLATE NOCASE" +
-                         (root.isEmpty() ? juce::String() : " AND root_id=?"))
-                            .toRawUTF8());
-        s.bind(1, q);
-        if (root.isNotEmpty())
-            s.bind(2, root);
-        s.step();
-        exact = (int)s.integer(0);
+        Statement count(db, ("SELECT count(*) FROM assets a" + exactWhere).toRawUTF8());
+        count.step();
+        exact = (int)count.integer(0);
     }
-    if (offset < exact)
+    if (!offset || offset < exact)
     {
-        Statement s(db, (base + "WHERE a.name=? COLLATE NOCASE " +
-                         (root.isEmpty() ? juce::String() : "AND a.root_id=? ") +
-                         "ORDER BY a.rowid LIMIT ? OFFSET ?")
-                            .toRawUTF8());
-        int n = 1;
-        s.bind(n++, q);
-        if (root.isNotEmpty())
-            s.bind(n++, root);
-        s.bind(n++, (int64_t)limit);
-        s.bind(n++, (int64_t)offset);
+        Statement s(
+            db, (base + exactWhere + " ORDER BY " + namePriority(q, "a.name") + "a.rowid LIMIT ? OFFSET ?")
+                    .toRawUTF8());
+        s.bind(1, (int64_t)limit);
+        s.bind(2, (int64_t)offset);
         collect(s);
     }
     if ((int)result.size() < limit)
     {
-        Statement s(db, (base + "JOIN names ON names.rowid=a.rowid WHERE names MATCH ? AND a.name<>? COLLATE "
-                                "NOCASE ORDER BY names.rowid LIMIT ? OFFSET ?")
+        Statement s(db, (base +
+                         "JOIN names ON names.rowid=a.rowid WHERE names MATCH ? AND a.name COLLATE "
+                         "NOCASE NOT IN " +
+                         exactNames + " ORDER BY names.rowid LIMIT ? OFFSET ?")
                             .toRawUTF8());
         s.bind(1, match);
-        s.bind(2, q);
-        s.bind(3, (int64_t)(limit - result.size()));
-        s.bind(4, (int64_t)std::max(0, offset - exact));
+        s.bind(2, (int64_t)(limit - result.size()));
+        s.bind(3, (int64_t)std::max(0, offset - exact));
         collect(s);
     }
     if (metadataSchema && (int)result.size() < limit)
@@ -1186,11 +1202,11 @@ void Catalog::materialize(const juce::String &q, const juce::String &root, bool 
     if (metadataSchema && isMetadataQuery(q))
     {
         exec(("INSERT INTO browse_ids(id) SELECT a.id FROM assets a WHERE " + metadataWhere(q, root) +
-              " ORDER BY a.name COLLATE NOCASE,a.id")
+              " ORDER BY " + namePriority(q, "a.name") + "a.name COLLATE NOCASE,a.id")
                  .toRawUTF8());
         return;
     }
-    auto match = matchText(q, root);
+    auto match = nameMatch(q, root);
     juce::String sql;
     if (uuidQuery(q))
         sql = "INSERT INTO browse_ids(id) SELECT id FROM assets WHERE id=?" +
@@ -1200,17 +1216,14 @@ void Catalog::materialize(const juce::String &q, const juce::String &root, bool 
               (root.isEmpty() ? juce::String() : "WHERE root_id=? ") + "ORDER BY name COLLATE NOCASE,id";
     else
     {
-        {
-            Statement s(db, ("INSERT INTO browse_ids(id) SELECT id FROM assets WHERE name=? COLLATE NOCASE " +
-                             (root.isEmpty() ? juce::String() : "AND root_id=? ") + "ORDER BY rowid")
-                                .toRawUTF8());
-            s.bind(1, q);
-            if (root.isNotEmpty())
-                s.bind(2, root);
-            s.step();
-        }
+        const auto exactNames = directNames(q);
+        exec(("INSERT INTO browse_ids(id) SELECT id FROM assets a WHERE a.name COLLATE NOCASE IN " +
+              exactNames + (root.isEmpty() ? juce::String() : " AND a.root_id=" + quoted(root)) +
+              " ORDER BY " + namePriority(q, "a.name") + "a.rowid")
+                 .toRawUTF8());
         sql = "INSERT INTO browse_ids(id) SELECT a.id FROM names JOIN assets a ON a.rowid=names.rowid WHERE "
-              "names MATCH ? AND a.name<>? COLLATE NOCASE ORDER BY names.rowid";
+              "names MATCH ? AND a.name COLLATE NOCASE NOT IN " +
+              exactNames + " ORDER BY names.rowid";
     }
     Statement s(db, sql.toRawUTF8());
     int n = 1;
@@ -1223,7 +1236,6 @@ void Catalog::materialize(const juce::String &q, const juce::String &root, bool 
     else if (match.isNotEmpty())
     {
         s.bind(n++, match);
-        s.bind(n++, q);
     }
     else if (root.isNotEmpty())
         s.bind(n++, root);

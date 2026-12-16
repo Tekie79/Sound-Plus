@@ -571,7 +571,7 @@ void LibraryView::collectionMenu(bool selection, const juce::String &node, juce:
         !isMetadataQuery(search.getText()))
     {
         // Relevance feedback for this AI search; stored locally per catalog.
-        auto query = search.getText().trim();
+        auto query = parseSoundSearch(search.getText()).text;
         auto assetId = selectedAsset->id;
         juce::PopupMenu feedback;
         for (int value : {1, -1, 0})

@@ -198,7 +198,7 @@ String Catalog::metadataWhere(const String &q, const String &root)
     auto contains = [&](const String &word)
     {
         return "a.rowid IN(SELECT rowid FROM metadata_fts WHERE metadata_fts MATCH " +
-               quoted(matchText(word, {})) + ")";
+               quoted(matchText(word)) + ")";
     };
     for (auto token : juce::StringArray::fromTokens(q, " \t", "\""))
     {
@@ -218,6 +218,9 @@ String Catalog::metadataWhere(const String &q, const String &root)
         }
         if (k == "meta")
             sql += " AND " + contains(value);
+        else if (k == "path")
+            sql += " AND a.rowid IN(SELECT rowid FROM names WHERE names MATCH " +
+                   quoted("relative : (" + matchText(value) + ")") + ")";
         else if (k == "type")
             sql += " AND lower(substr(a.name,-" + String(value.length() + 1) +
                    "))=" + quoted("." + value.toLowerCase());
@@ -329,7 +332,7 @@ String Catalog::metadataWhere(const String &q, const String &root)
     {
         auto text = words.joinIntoString(" ");
         sql += " AND (" + contains(text) + " OR a.rowid IN(SELECT rowid FROM names WHERE names MATCH " +
-               quoted(matchText(text, {})) + "))";
+               quoted(nameMatch(text, {})) + "))";
     }
     return sql;
 }

@@ -222,6 +222,14 @@ juce::String normalizeSoundSearch(const juce::String &query)
     }
     return out.joinIntoString(" ");
 }
+SoundSearch parseSoundSearch(const juce::String &q)
+{
+    // Keep this view option out of the FTS terms, model prompt and local feedback key.
+    auto tokens = juce::StringArray::fromTokens(normalizeSoundSearch(q), " \t", "\"");
+    const auto related = tokens.contains("related:yes", true);
+    tokens.removeString("related:yes", true);
+    return {tokens.joinIntoString(" "), related};
+}
 bool isMetadataQuery(const juce::String &q)
 {
     if (!q.containsChar(':'))
@@ -229,9 +237,9 @@ bool isMetadataQuery(const juce::String &q)
     static const auto fields = []
     {
         auto f = editableMetadataKeys();
-        f.addArray(
-            {"meta", "channels", "min", "max", "under", "over", "type", "generated", "missing", "favorite", "review", "tag",
-             "status", "lufs", "peak", "lra", "attack", "tail", "tonal", "loop", "duplicates"});
+        f.addArray({"meta",      "path",    "channels", "min",    "max",  "under",     "over", "type",
+                    "generated", "missing", "favorite", "review", "tag",  "status",    "lufs", "peak",
+                    "lra",       "attack",  "tail",     "tonal",  "loop", "duplicates"});
         return f;
     }();
     for (auto &token : juce::StringArray::fromTokens(q, " \t", "\""))
